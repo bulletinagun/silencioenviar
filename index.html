@@ -1,0 +1,1631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>silencioenviar — tiny notes by quiet sound</title>
+<meta name="description" content="Send short text notes between two nearby devices with near-ultrasonic sound. No internet, no server, no accounts.">
+<meta name="theme-color" content="#1a1a1f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="silencioenviar">
+<style>
+/* Fonts: Fredoka for titles and buttons, Space Grotesk for text.
+   Both are free (SIL Open Font License) and live in the fonts folder. */
+@font-face {
+  font-family: 'Fredoka';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('fonts/fredoka-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('fonts/space-grotesk-latin.woff2') format('woff2');
+}
+
+/* Colors and fonts used everywhere */
+:root {
+  --bg: #1a1a1f;
+  --text: #f5f1ed;
+  --muted: #a9a6b2;
+  --coral: #e8927c;
+  --coral-light: #f6ad97;
+  --teal: #7fb8b3;
+  --teal-light: #9ad6d0;
+  --teal-dark: #4f8a85;
+  --green: #86e39a;
+  --ink: #26181a;
+  --line: rgba(255, 255, 255, 0.11);
+  --font-title: 'Fredoka', 'Arial Rounded MT Bold', ui-rounded, system-ui, sans-serif;
+  --font-text: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+           max(30px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  font-family: var(--font-text);
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Soft coral and teal glows behind everything */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(60vmax 60vmax at 8% -12%, rgba(232, 146, 124, 0.26), transparent 62%),
+    radial-gradient(52vmax 52vmax at 100% 4%, rgba(127, 184, 179, 0.24), transparent 64%),
+    radial-gradient(48vmax 48vmax at 50% 115%, rgba(127, 184, 179, 0.13), transparent 66%),
+    #1a1a1f;
+}
+
+/* Floating sound rings in the background */
+.motifs { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.ring { position: absolute; border-radius: 50%; border: 2px solid rgba(232, 146, 124, 0.28); animation: drift 11s ease-in-out infinite; }
+.ring.r1 { width: 220px; height: 220px; left: -70px; top: 18%; }
+.ring.r2 { width: 340px; height: 340px; left: -130px; top: 13%; border-color: rgba(232, 146, 124, 0.11); animation-delay: -3s; }
+.ring.r3 { width: 180px; height: 180px; right: -44px; top: 58%; border-color: rgba(127, 184, 179, 0.30); animation-delay: -5s; }
+.ring.r4 { width: 290px; height: 290px; right: -100px; top: 53%; border-color: rgba(127, 184, 179, 0.12); animation-delay: -7s; }
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(10px, -24px) scale(1.06); }
+}
+
+/* Page column */
+.app { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+/* Header: icon, name, tagline */
+.hero { display: flex; align-items: center; gap: 18px; padding: 10px 4px 6px; }
+.logo {
+  width: 112px;
+  height: 112px;
+  border-radius: 30px;
+  flex: 0 0 auto;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), -14px 10px 44px rgba(232, 146, 124, 0.26), 14px 10px 44px rgba(127, 184, 179, 0.24);
+  animation: bob 6s ease-in-out infinite;
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-6px) rotate(-1.6deg); }
+}
+.hero h1 { margin: 0; font-family: var(--font-title); font-weight: 700; font-size: clamp(2.05rem, 8.6vw, 3.15rem); line-height: 1; letter-spacing: -0.02em; }
+.hero h1 span {
+  color: transparent;
+  background: linear-gradient(92deg, var(--coral-light) 0%, #f0b7a0 40%, var(--teal-light) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.tagline { margin: 8px 0 0; color: var(--muted); font-size: 0.98rem; max-width: 30ch; }
+
+/* Big SEND and LISTEN buttons */
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.mode-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 86px;
+  border: 0;
+  border-radius: 28px;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 1.32rem;
+  letter-spacing: 0.09em;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.34s var(--bounce), box-shadow 0.25s ease, opacity 0.2s ease;
+}
+.mode-btn svg { width: 28px; height: 28px; flex: 0 0 auto; }
+.mode-btn.coral {
+  background: linear-gradient(160deg, #f7b09b 0%, var(--coral) 45%, #d47a63 100%);
+  box-shadow: 0 14px 34px rgba(232, 146, 124, 0.30), inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -4px 0 rgba(0, 0, 0, 0.14);
+}
+.mode-btn.teal {
+  background: linear-gradient(160deg, #a9e0da 0%, var(--teal) 45%, #589790 100%);
+  box-shadow: 0 14px 34px rgba(127, 184, 179, 0.28), inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -4px 0 rgba(0, 0, 0, 0.14);
+}
+.mode-btn:hover:not(:disabled) { transform: translateY(-4px) scale(1.025); }
+.mode-btn:active:not(:disabled) { transform: translateY(2px) scale(0.95); transition-duration: 0.09s; }
+.mode-btn[aria-pressed='true'] { transform: translateY(-2px) scale(1.02); }
+.mode-btn.coral[aria-pressed='true'] { box-shadow: 0 0 0 3px rgba(246, 173, 151, 0.7), 0 16px 40px rgba(232, 146, 124, 0.45); }
+.mode-btn.teal[aria-pressed='true'] { box-shadow: 0 0 0 3px rgba(154, 214, 208, 0.7), 0 16px 40px rgba(127, 184, 179, 0.42); }
+.mode-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Glassy cards */
+.card {
+  position: relative;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.028));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+.card h2 { margin: 0 0 14px; font-family: var(--font-title); font-weight: 600; font-size: 1.32rem; }
+.panel { animation: card-in 0.55s var(--bounce) both; }
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Round buttons with a springy press */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 58px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 22px;
+  font-family: var(--font-title);
+  font-weight: 600;
+  font-size: 1.16rem;
+  cursor: pointer;
+  transition: transform 0.34s var(--bounce), box-shadow 0.25s ease, opacity 0.2s ease, background 0.2s ease;
+}
+.btn:hover:not(:disabled) { transform: translateY(-3px) scale(1.035); }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.94); transition-duration: 0.08s; }
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.btn.big { width: 100%; min-height: 64px; font-size: 1.3rem; }
+.btn.coral {
+  color: var(--ink);
+  background: linear-gradient(160deg, #f7b09b, var(--coral) 50%, #d47a63);
+  box-shadow: 0 12px 28px rgba(232, 146, 124, 0.30), inset 0 2px 0 rgba(255, 255, 255, 0.42), inset 0 -4px 0 rgba(0, 0, 0, 0.14);
+}
+.btn.teal {
+  color: var(--ink);
+  background: linear-gradient(160deg, #a9e0da, var(--teal) 50%, #589790);
+  box-shadow: 0 12px 28px rgba(127, 184, 179, 0.28), inset 0 2px 0 rgba(255, 255, 255, 0.42), inset 0 -4px 0 rgba(0, 0, 0, 0.14);
+}
+.btn.ghost { color: var(--text); background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); box-shadow: none; min-height: 52px; font-size: 1.02rem; }
+.btn.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+.mode-btn:focus-visible, .btn:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.6); outline-offset: 3px; }
+
+/* Send panel: text box, counter, volume slider, status */
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  max-height: 220px;
+  padding: 14px 16px;
+  resize: vertical;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.30);
+  color: var(--text);
+  font: 500 1.08rem/1.4 var(--font-text);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+textarea::placeholder { color: #7d7a88; }
+textarea:focus { outline: none; border-color: rgba(232, 146, 124, 0.75); box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(232, 146, 124, 0.18); }
+textarea:disabled { opacity: 0.55; }
+
+.row { display: flex; align-items: center; gap: 10px; }
+.between { justify-content: space-between; }
+.counter { font-size: 0.92rem; color: var(--muted); white-space: nowrap; }
+.counter.over { color: var(--coral-light); font-weight: 600; }
+.hint-inline { font-size: 0.9rem; color: var(--muted); text-align: right; }
+.hint-inline.warn { color: var(--coral-light); }
+
+.vol-row { display: flex; align-items: center; gap: 12px; margin: 16px 0 18px; }
+.vol-row label { font-size: 0.95rem; color: var(--muted); }
+.vol-row output { min-width: 3.2em; text-align: right; font-family: var(--font-title); font-weight: 600; }
+input[type='range'] { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
+input[type='range']::-webkit-slider-runnable-track { height: 10px; border-radius: 99px; background: linear-gradient(90deg, var(--coral), #d8b5a0 50%, var(--teal)); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -9px; border: 5px solid var(--coral); border-radius: 50%; background: #fff; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45); transition: transform 0.28s var(--bounce); }
+input[type='range']:hover::-webkit-slider-thumb { transform: scale(1.15); }
+input[type='range']::-moz-range-track { height: 10px; border-radius: 99px; background: linear-gradient(90deg, var(--coral), #d8b5a0 50%, var(--teal)); }
+input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 5px solid var(--coral); border-radius: 50%; background: #fff; }
+input[type='range']:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.status { margin: 12px 0 0; min-height: 1.4em; font-size: 0.95rem; color: var(--muted); }
+.status[data-kind='ok'] { color: var(--teal-light); }
+.status[data-kind='warn'] { color: #f3d08a; }
+.status[data-kind='error'] { color: var(--coral-light); }
+.tip { margin: 14px 0 0; font-size: 0.88rem; color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+
+/* The Send button glows and pulses while a note is playing */
+body.is-sending #sendBtn:disabled { opacity: 0.92; animation: pulse-glow 1s ease-in-out infinite alternate; }
+@keyframes pulse-glow {
+  from { box-shadow: 0 12px 28px rgba(232, 146, 124, 0.3); }
+  to { box-shadow: 0 0 0 8px rgba(232, 146, 124, 0.16), 0 12px 44px rgba(232, 146, 124, 0.6); }
+}
+
+/* Speed switch: safe or fast */
+.speed-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 6px; }
+.speed-label { font-size: 0.95rem; color: var(--muted); }
+.speed-switch { display: inline-flex; padding: 4px; border: 1px solid var(--line); border-radius: 99px; background: rgba(0, 0, 0, 0.3); }
+.speed-btn { min-height: 38px; padding: 0 18px; border: 0; border-radius: 99px; background: transparent; color: var(--muted); font-family: var(--font-title); font-weight: 600; font-size: 0.98rem; cursor: pointer; transition: transform 0.34s var(--bounce), background 0.2s ease, color 0.2s ease; }
+.speed-btn:hover:not(:disabled) { color: var(--text); }
+.speed-btn[aria-pressed='true'] { color: var(--ink); background: linear-gradient(160deg, var(--coral-light), var(--coral)); box-shadow: 0 6px 16px rgba(232, 146, 124, 0.3); }
+#panelListen .speed-btn[aria-pressed='true'] { background: linear-gradient(160deg, var(--teal-light), var(--teal)); box-shadow: 0 6px 16px rgba(127, 184, 179, 0.3); }
+.speed-btn:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
+.speed-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.speed-help { margin: 0 0 16px; font-size: 0.88rem; color: var(--muted); }
+
+/* Level meter: a bar that fills with the mic level and wobbles while active */
+.meter {
+  position: relative;
+  height: 28px;
+  margin: 18px 0 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.36);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.meter-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--teal-dark), var(--teal) 35%, #9fe3a9 72%, #ffe08a 100%);
+  box-shadow: 0 0 18px rgba(127, 184, 179, 0.55);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.meter.active { animation: wobble 0.42s ease-in-out infinite alternate; }
+@keyframes wobble {
+  from { transform: rotate(-1.1deg) scaleY(1); }
+  to { transform: rotate(1.1deg) scaleY(1.14); }
+}
+.meter.small { height: 18px; margin: 14px 0 0; }
+
+/* Caught note card with a green glow burst and popping letters */
+.caught {
+  margin-top: 16px;
+  padding: 16px 18px 18px;
+  border: 1px solid rgba(134, 227, 154, 0.48);
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(134, 227, 154, 0.16), rgba(134, 227, 154, 0.06));
+}
+.caught.burst { animation: burst 1.15s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes burst {
+  0% { box-shadow: 0 0 0 0 rgba(134, 227, 154, 0); transform: scale(0.94); }
+  22% { box-shadow: 0 0 0 4px rgba(134, 227, 154, 0.35), 0 0 70px 16px rgba(134, 227, 154, 0.55); transform: scale(1.025); }
+  100% { box-shadow: 0 0 26px rgba(134, 227, 154, 0.22); transform: none; }
+}
+.caught-label { display: inline-block; margin-bottom: 8px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--green); }
+.caught-text { margin: 0; font-family: var(--font-title); font-weight: 600; font-size: clamp(1.3rem, 5.4vw, 1.72rem); line-height: 1.32; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pop { display: inline-block; animation: pop 0.42s var(--bounce) both; }
+@keyframes pop {
+  from { opacity: 0; transform: translateY(12px) scale(0.35) rotate(-8deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/* "Didn't catch that" box with the Try again button */
+.fail-box {
+  margin-top: 16px;
+  padding: 18px;
+  border: 1.5px dashed rgba(232, 146, 124, 0.6);
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(160deg, rgba(232, 146, 124, 0.16), rgba(232, 146, 124, 0.05));
+}
+.fail-box.shake { animation: shake 0.5s ease both; }
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px) rotate(-0.6deg); }
+  40% { transform: translateX(6px) rotate(0.6deg); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+.fail-title { margin: 0 0 6px; font-family: var(--font-title); font-weight: 600; font-size: 1.24rem; }
+.fail-detail { margin: 0 0 14px; font-size: 0.93rem; color: var(--muted); }
+
+/* Test card */
+.test-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.test-head h2 { margin: 0 0 4px; font-family: var(--font-title); font-weight: 600; font-size: 1.14rem; }
+.test-head .muted { margin: 0; font-size: 0.9rem; max-width: 34ch; }
+.test-card .btn { flex: 0 0 auto; min-height: 50px; padding: 0 20px; border-radius: 20px; font-size: 1.02rem; }
+
+/* History list */
+.hist-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.hist-head h2 { margin: 0; font-family: var(--font-title); font-weight: 600; font-size: 1.14rem; }
+.hist-count { min-width: 2em; padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); color: var(--muted); font-family: var(--font-title); font-weight: 600; font-size: 0.86rem; text-align: center; }
+.hist-count:empty { display: none; }
+.hist { display: flex; flex-direction: column; gap: 8px; max-height: 300px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.hist-item { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 18px; background: rgba(255, 255, 255, 0.05); animation: card-in 0.4s var(--bounce) both; }
+.hist-time { flex: 0 0 auto; font-size: 0.78rem; color: var(--muted); }
+.hist-text { font-size: 0.98rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.empty { margin: 4px 2px 0; font-size: 0.92rem; }
+.muted { color: var(--muted); }
+
+/* Start hint card */
+.hint-card { padding: 26px 22px; text-align: center; }
+.hint-card p { margin: 0 0 6px; }
+.hint-card p:last-child { margin: 0; font-size: 0.92rem; }
+.hint-rings { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.hint-rings span { width: 14px; height: 14px; border-radius: 50%; background: var(--coral); animation: ping 1.8s ease-in-out infinite; }
+.hint-rings span:nth-child(2) { background: var(--teal); animation-delay: 0.25s; }
+.hint-rings span:nth-child(3) { background: #f3d08a; animation-delay: 0.5s; }
+@keyframes ping {
+  0%, 100% { transform: scale(0.6); opacity: 0.5; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+
+/* Small screens */
+@media (max-width: 430px) {
+  .hero { gap: 14px; }
+  .logo { width: 88px; height: 88px; border-radius: 24px; }
+  .tagline { font-size: 0.9rem; }
+  .mode-btn { min-height: 78px; border-radius: 24px; font-size: 1.14rem; }
+  .mode-btn svg { width: 24px; height: 24px; }
+  .card { padding: 18px; border-radius: 26px; }
+  .btn.big { min-height: 58px; font-size: 1.18rem; }
+}
+
+/* If the user asks for less motion, keep it still */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001s !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="motifs" aria-hidden="true">
+  <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="ring r4"></span>
+</div>
+
+<main class="app">
+  <header class="hero">
+    <img class="logo" src="icon-192.png" width="112" height="112" alt="SE: coral S tile and teal E tile" draggable="false">
+    <div>
+      <h1>silencio<span>enviar</span></h1>
+      <p class="tagline">Tiny notes by quiet sound. No internet, no accounts.</p>
+    </div>
+  </header>
+
+  <nav class="modes" aria-label="Mode">
+    <button id="modeSend" class="mode-btn coral" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.2 11.3 20.6 3.1c.5-.2 1 .2.8.7l-6.9 17.4c-.2.5-.9.5-1.1 0l-2.3-6.4a.6.6 0 0 0-.3-.3l-7.6-2.1c-.5-.2-.5-1 0-1.1z"/></svg>
+      <span>SEND</span>
+    </button>
+    <button id="modeListen" class="mode-btn teal" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9.2v5.6c0 .5.4.9.9.9h2.6l4.2 3.4c.6.5 1.5.1 1.5-.7V5.6c0-.8-.9-1.2-1.5-.7L7.5 8.3H4.9c-.5 0-.9.4-.9.9z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16.6 8.6a4.8 4.8 0 0 1 0 6.8M19.2 6a8.4 8.4 0 0 1 0 12"/></svg>
+      <span>LISTEN</span>
+    </button>
+  </nav>
+
+  <section id="panelHint" class="card hint-card">
+    <div class="hint-rings" aria-hidden="true"><span></span><span></span><span></span></div>
+    <p><strong>Tap SEND</strong> to play a tiny note as quiet sound, or <strong>LISTEN</strong> to catch one.</p>
+    <p class="muted">Both devices stay offline. Only sound travels between them.</p>
+  </section>
+
+  <section id="panelSend" class="card panel" hidden aria-labelledby="sendTitle">
+    <h2 id="sendTitle">Send a note</h2>
+    <label class="muted" for="msg" style="display:block;font-size:.88rem;margin:0 0 6px">Your message (up to 150 characters)</label>
+    <textarea id="msg" maxlength="150" rows="3" placeholder="Type something short…" autocomplete="off" spellcheck="false"></textarea>
+    <div class="row between" style="margin-top:8px">
+      <span id="counter" class="counter">0 / 150</span>
+      <span id="sendHint" class="hint-inline"></span>
+    </div>
+    <div class="vol-row">
+      <label for="vol">Volume</label>
+      <input id="vol" type="range" min="10" max="100" step="1" value="70">
+      <output id="volOut" for="vol">70%</output>
+    </div>
+    <div class="speed-row">
+      <span class="speed-label" id="sendSpeedLabel">Speed</span>
+      <div class="speed-switch" role="group" aria-labelledby="sendSpeedLabel">
+        <button class="speed-btn" type="button" data-speed="safe" aria-pressed="true">safe</button>
+        <button class="speed-btn" type="button" data-speed="fast" aria-pressed="false">fast</button>
+      </div>
+    </div>
+    <p class="speed-help">Both devices must use the same speed. Fast is about twice as fast, but fails more at a distance.</p>
+    <div class="stack">
+      <button id="sendBtn" class="btn big coral" type="button" disabled>Send</button>
+      <button id="sendCancel" class="btn ghost" type="button" hidden>Cancel sending</button>
+    </div>
+    <p id="sendStatus" class="status" role="status" aria-live="polite">Ready.</p>
+    <p class="tip">Hold the two devices 20–50 cm apart, speakers facing each other. Sound carries best when it is quiet and the phone is still.</p>
+  </section>
+
+  <section id="panelListen" class="card panel" hidden aria-labelledby="listenTitle">
+    <h2 id="listenTitle">Listen for a note</h2>
+    <div class="speed-row">
+      <span class="speed-label" id="listenSpeedLabel">Speed</span>
+      <div class="speed-switch" role="group" aria-labelledby="listenSpeedLabel">
+        <button class="speed-btn" type="button" data-speed="safe" aria-pressed="true">safe</button>
+        <button class="speed-btn" type="button" data-speed="fast" aria-pressed="false">fast</button>
+      </div>
+    </div>
+    <p class="speed-help">Both devices must use the same speed. Fast is about twice as fast, but fails more at a distance.</p>
+    <div class="stack">
+      <button id="listenBtn" class="btn big teal" type="button">Start listening</button>
+      <button id="listenCancel" class="btn ghost" type="button" hidden>Stop listening</button>
+    </div>
+    <div class="meter" id="listenMeter" aria-hidden="true"><div class="meter-fill" id="listenFill"></div></div>
+    <p id="listenStatus" class="status" role="status" aria-live="polite">Not listening.</p>
+    <div id="caught" class="caught" hidden>
+      <span class="caught-label">Caught a note</span>
+      <p id="caughtText" class="caught-text"></p>
+    </div>
+    <div id="failBox" class="fail-box" hidden>
+      <p class="fail-title">Didn't catch that, try again.</p>
+      <p id="failDetail" class="fail-detail"></p>
+      <button id="retryBtn" class="btn big coral" type="button">Try again</button>
+    </div>
+    <p class="tip">The mic is on only while listening. Nothing is recorded. The note shows here only while this panel is listening.</p>
+  </section>
+
+  <section class="card test-card" aria-labelledby="testTitle">
+    <div class="test-head">
+      <div>
+        <h2 id="testTitle">Can this device hear near-ultrasound?</h2>
+        <p class="muted">Plays an 18.5 kHz tone for 1 second and checks if the mic hears it.</p>
+      </div>
+      <button id="testBtn" class="btn teal" type="button">Test this device</button>
+    </div>
+    <div class="meter small" id="testMeter" aria-hidden="true"><div class="meter-fill" id="testFill"></div></div>
+    <p id="testStatus" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="histTitle">
+    <div class="hist-head">
+      <h2 id="histTitle">Caught notes</h2>
+      <span id="histCount" class="hist-count"></span>
+    </div>
+    <ul id="histList" class="hist"></ul>
+    <p id="histEmpty" class="muted empty">Nothing caught yet. Notes you receive show here, newest first. The last 20 stay on this device.</p>
+  </section>
+
+  <footer class="muted" style="text-align:center;font-size:.82rem;padding:4px 0 6px">silencioenviar · a quiet party trick by foxy · works offline</footer>
+</main>
+<script>
+/*
+  silencioenviar — start reading here.
+
+  A note becomes sound, crosses the air, and becomes text again.
+  The file has two halves: the sound part (no page code), then the page part.
+  Short version: bits -> four high tones -> speaker -> mic -> four tones -> bits.
+*/
+
+/* ===== Sound part: text to tones to text ===== */
+/* PROTOCOL_START */
+const Sound = (function () {
+  // One table holds every speed. The sender, the listener and the start pattern
+  // all read from this table, so they can never disagree about a tone or a timing.
+  //   safe: 4 tones 250 Hz apart (18125 to 18875 Hz), 2 bits per tone, 24 ms per tone.
+  //   fast: 8 tones 250 Hz apart (17625 to 19375 Hz), 3 bits per tone, 16 ms per tone.
+  // Fast stays below 19.5 kHz because the top of the band was too weak in tests,
+  // and above 17.5 kHz where most people start to hear it.
+  function makeTones(start, step, count) {
+    const tones = [];
+    for (let i = 0; i < count; i++) tones.push(start + i * step);
+    return tones;
+  }
+
+  const MODES = {
+    safe: {
+      name: 'safe',
+      tones: makeTones(18125, 250, 4),
+      bits: 2,
+      symbolMs: 24,
+      // The listener does not know when a note starts, so every note opens with a
+      // known pattern: 8 tones flipping low and high, then 12 fixed tones.
+      preamble: [0, 3, 0, 3, 0, 3, 0, 3],
+      sync: [1, 1, 3, 2, 0, 3, 3, 1, 0, 2, 1, 3]
+    },
+    fast: {
+      name: 'fast',
+      tones: makeTones(17625, 250, 8),
+      bits: 3,
+      symbolMs: 16,
+      preamble: [0, 7, 0, 7, 0, 7, 0, 7],
+      sync: [1, 5, 2, 7, 0, 3, 6, 1, 4, 2, 7, 0]
+    }
+  };
+
+  // Check the table once when the page loads, and glue each start pattern
+  // together. Every bit pattern needs its own tone, so a speed needs 2^bits tones.
+  for (const key in MODES) {
+    const mode = MODES[key];
+    if (mode.tones.length !== (1 << mode.bits)) {
+      throw new Error('Speed ' + key + ' needs 2^bits tones');
+    }
+    mode.pattern = mode.preamble.concat(mode.sync);
+    for (const tone of mode.pattern) {
+      if (tone < 0 || tone >= mode.tones.length) {
+        throw new Error('Speed ' + key + ' start pattern uses a missing tone');
+      }
+    }
+  }
+
+  // The mic code checks the sound in small looks. One tone lasts 4 looks:
+  // 6 ms per look in safe mode, 4 ms per look in fast mode.
+  const LOOKS_PER_TONE = 4;
+
+  // Each tone fades in and out over 2 ms. Without the fades, jumps between tones click.
+  const FADE_MS = 2;
+
+  const MAX_CHARS = 150;
+  const MAX_BYTES = 600;  // 150 characters need at most 600 bytes in UTF-8
+
+  // CRC-16 makes a short fingerprint of some bytes. The sender puts the fingerprint
+  // at the end, and the listener makes it again from what it heard. One flipped bit
+  // from noise changes the fingerprint, so the note is dropped. Wrong text never shows.
+  function crc16(bytes) {
+    let crc = 0xffff;
+    for (const byte of bytes) {
+      crc = crc ^ (byte << 8);
+      for (let bit = 0; bit < 8; bit++) {
+        if (crc & 0x8000) crc = ((crc << 1) ^ 0x1021) & 0xffff;
+        else crc = (crc << 1) & 0xffff;
+      }
+    }
+    return crc;
+  }
+
+  // Turn bytes into tone numbers, `bits` bits at a time, biggest bits first.
+  // With 2 bits a byte fills exactly 4 tones. With 3 bits the last tone may be
+  // only part full; the empty bits at its end are zeros.
+  function bytesToTones(bytes, bits) {
+    const tones = [];
+    let value = 0;
+    let have = 0;
+    for (const b of bytes) {
+      for (let bit = 7; bit >= 0; bit--) {
+        value = (value << 1) | ((b >> bit) & 1);
+        have++;
+        if (have === bits) {
+          tones.push(value);
+          value = 0;
+          have = 0;
+        }
+      }
+    }
+    if (have > 0) tones.push(value << (bits - have));
+    return tones;
+  }
+
+  // Turn tone numbers back into bytes. Reads from start and returns count bytes.
+  function tonesToBytes(tones, start, count, bits) {
+    const mask = (1 << bits) - 1;
+    const bytes = [];
+    let value = 0;
+    let have = 0;
+    let i = start;
+    while (bytes.length < count) {
+      value = (value << bits) | (tones[i] & mask);
+      i++;
+      have += bits;
+      while (have >= 8) {
+        have -= 8;
+        bytes.push((value >> have) & 0xff);
+        value = value & ((1 << have) - 1);
+      }
+    }
+    return bytes;
+  }
+
+  // The full list of tones for a note: start pattern, length, text bytes, checksum.
+  // Length, text and checksum are one run of bits, so the small zero pad at the
+  // end of fast mode lands after the checksum and never in the middle.
+  function buildFrame(payload, mode) {
+    const length = payload.length;
+    const body = new Uint8Array(2 + length);
+    body[0] = (length >> 8) & 0xff;
+    body[1] = length & 0xff;
+    body.set(payload, 2);
+
+    const crc = crc16(body);
+    const frame = new Uint8Array(body.length + 2);
+    frame.set(body, 0);
+    frame[frame.length - 2] = (crc >> 8) & 0xff;
+    frame[frame.length - 1] = crc & 0xff;
+
+    return mode.pattern.concat(bytesToTones(frame, mode.bits));
+  }
+
+  // Turn text into a sound wave: a Float32Array of numbers from -1 to 1.
+  // amp is the peak level; we never go above 0.6. mode picks the speed.
+  function encode(text, sampleRate, amp, mode) {
+    const payload = new TextEncoder().encode(text);
+    const tones = buildFrame(payload, mode);
+
+    // Count in samples, not milliseconds, so 44100 Hz and 48000 Hz both work.
+    const look = Math.round(sampleRate * mode.symbolMs / LOOKS_PER_TONE / 1000);
+    const toneSamples = look * LOOKS_PER_TONE;
+    const fadeSamples = Math.max(1, Math.round(sampleRate * FADE_MS / 1000));
+    const gap = look * 8;  // a little silence before and after
+
+    const wave = new Float32Array(gap + tones.length * toneSamples + gap);
+    let phase = 0;
+    let at = gap;
+
+    for (const tone of tones) {
+      const step = 2 * Math.PI * mode.tones[tone] / sampleRate;
+      for (let i = 0; i < toneSamples; i++) {
+        // Volume shape: rise over the first 2 ms, stay at 1, fall over the last 2 ms.
+        let volume = 1;
+        if (i < fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * i / fadeSamples);
+        if (i >= toneSamples - fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * (toneSamples - 1 - i) / fadeSamples);
+        wave[at] = amp * volume * Math.sin(phase);
+        at++;
+        // Keep the wave moving from tone to tone, so the joins stay smooth.
+        phase += step;
+        if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
+      }
+    }
+    return wave;
+  }
+
+  // A plain beep with soft edges, used by the "test this device" button.
+  function makeTone(freq, seconds, sampleRate, amp) {
+    const count = Math.round(sampleRate * seconds);
+    const fadeSamples = Math.max(1, Math.round(sampleRate * 0.012));
+    const wave = new Float32Array(count);
+    const step = 2 * Math.PI * freq / sampleRate;
+    for (let i = 0; i < count; i++) {
+      let volume = 1;
+      if (i < fadeSamples) volume = i / fadeSamples;
+      if (i >= count - fadeSamples) volume = (count - 1 - i) / fadeSamples;
+      wave[i] = amp * volume * Math.sin(step * i);
+    }
+    return wave;
+  }
+
+  // How much of one frequency is in a slice of samples? This is a Goertzel filter.
+  // A full Fourier transform asks that for every frequency at once. We only care
+  // about the few known tones, so a tiny filter per tone is cheaper and simpler.
+  // It is a two-step loop: each sample feeds back into the last two results (prev,
+  // prev2). The last pair turns into power with the formula on the return line.
+  function decodeTone(samples, start, count, freq, sampleRate) {
+    const coeff = 2 * Math.cos(2 * Math.PI * freq / sampleRate);
+    let prev = 0;
+    let prev2 = 0;
+    for (let i = start; i < start + count; i++) {
+      const now = samples[i] + coeff * prev - prev2;
+      prev2 = prev;
+      prev = now;
+    }
+    return prev * prev + prev2 * prev2 - coeff * prev * prev2;
+  }
+
+  // The listener. Feed it mic samples in any chunk size. It calls onText(text) when
+  // a whole note passes the checksum, or onFail(reason) when a note starts but breaks.
+  function Decoder(sampleRate, mode, onText, onFail) {
+    this.sampleRate = sampleRate;
+    this.mode = mode;
+    this.onText = onText;
+    this.onFail = onFail;
+
+    this.look = Math.round(sampleRate * mode.symbolMs / LOOKS_PER_TONE / 1000);
+    this.toneSamples = this.look * LOOKS_PER_TONE;
+    this.fadeSamples = Math.round(sampleRate * FADE_MS / 1000);
+
+    // I judge a tone from its early part: 16 of 24 ms in safe mode, 10 of 16 ms in
+    // fast mode. The early part is cleaner: echo of the tone before arrives late,
+    // so less of it lands in this window. The answer is ready one look after the
+    // sound, so I look back one look at the right piece of the wave.
+    this.delay = 1;
+    this.windowSize = this.toneSamples - this.fadeSamples - this.delay * this.look;
+
+    // window: the last windowSize samples, i.e. the part we judge.
+    // waiting: new mic samples on their way in, one look at a time.
+    this.window = new Float32Array(this.windowSize);
+    this.waiting = new Float32Array(this.look);
+    this.waitingCount = 0;
+
+    // One entry per look: the winning tone (0..N-1, or -1 when too quiet) and the
+    // power of every tone in this speed. Tones and powers wait one look in pending lists.
+    this.toneCount = mode.tones.length;
+    this.pattern = mode.pattern;
+    this.preambleLength = mode.preamble.length;
+    this.tones = [];
+    this.powers = [];
+    this.pendingTones = [];
+    this.pendingPowers = [];
+    this.lookNumber = -1;
+
+    this.quietLevel = 1e-6;  // slow guess of the room noise, so silence is ignored
+    this.listening = false;  // true once a start pattern is found
+    this.candidates = [];    // start patterns found, not compared yet
+    this.collected = [];     // tones of the note we are reading
+    this.nextLook = 0;
+    this.lastLook = 0;
+    this.textLength = 0;
+  }
+
+  Decoder.prototype.feed = function (chunk) {
+    let pos = 0;
+    while (pos < chunk.length) {
+      const room = this.look - this.waitingCount;
+      const take = Math.min(room, chunk.length - pos);
+      for (let i = 0; i < take; i++) this.waiting[this.waitingCount + i] = chunk[pos + i];
+      this.waitingCount += take;
+      pos += take;
+      if (this.waitingCount === this.look) {
+        this.waitingCount = 0;
+        this.processLook();
+      }
+    }
+  };
+
+  // Called every look (every 6 ms). Slide the window, then ask which tone is loudest.
+  Decoder.prototype.processLook = function () {
+    this.window.copyWithin(0, this.look);
+    this.window.set(this.waiting, this.windowSize - this.look);
+
+    // Average of squares is loudness squared. Near zero means silence.
+    let energy = 0;
+    for (let i = 0; i < this.windowSize; i++) energy += this.window[i] * this.window[i];
+    energy = energy / this.windowSize;
+
+    // Let the quiet guess follow the room, but only while the room is quiet.
+    if (!this.listening && energy < this.quietLevel * 4) {
+      this.quietLevel = this.quietLevel + (energy - this.quietLevel) * 0.05;
+    }
+    const quiet = Math.max(1e-7, this.quietLevel * 6);
+
+    let winner = -1;
+    const powers = [];
+    for (let t = 0; t < this.toneCount; t++) powers.push(0);
+    if (energy > quiet) {
+      let bestPower = -1;
+      for (let t = 0; t < this.toneCount; t++) {
+        const power = decodeTone(this.window, 0, this.windowSize, this.mode.tones[t], this.sampleRate);
+        powers[t] = power;
+        if (power > bestPower) {
+          bestPower = power;
+          winner = t;
+        }
+      }
+    }
+
+    // Hold this result for one look, then file it under its look number.
+    this.pendingTones.push(winner);
+    this.pendingPowers.push(powers);
+    if (this.pendingTones.length > this.delay) {
+      const tone = this.pendingTones.shift();
+      this.powers.push(this.pendingPowers.shift());
+      this.tones.push(tone);
+      this.lookNumber = this.tones.length - 1;
+      this.handleLook(tone);
+    }
+  };
+
+  // Either we are reading a note, or we are hunting for the start pattern.
+  Decoder.prototype.handleLook = function (winner) {
+    const now = this.lookNumber;
+
+    if (this.listening) {
+      // A note needs a new tone every 4 looks. If 8 looks pass with nothing, the
+      // sender stopped, so drop this note and go back to hunting.
+      if (now - this.lastLook > LOOKS_PER_TONE * 8) {
+        this.listening = false;
+        this.collected = [];
+        this.textLength = 0;
+        this.onFail('cut');
+      } else {
+        // Only read a tone at the right moment: every 4th look.
+        if (now === this.nextLook) {
+          this.collected.push(winner < 0 ? 0 : winner);
+          this.lastLook = now;
+          this.nextLook = now + LOOKS_PER_TONE;
+          this.readFrame();
+        }
+        return;
+      }
+    }
+    this.findPattern(now);
+  };
+
+  // Look back over the start pattern (every 4th look) and compare with the table.
+  Decoder.prototype.findPattern = function (now) {
+    const last = this.pattern.length - 1;
+    if (now >= last * LOOKS_PER_TONE) {
+      let misses = 0;
+      let preambleMisses = 0;
+      for (let i = 0; i < this.pattern.length; i++) {
+        const wanted = this.pattern[i];
+        const heard = this.tones[now - (last - i) * LOOKS_PER_TONE];
+        if (heard !== wanted) {
+          misses++;
+          if (i < this.preambleLength) preambleMisses++;
+        }
+      }
+      // The 8 preamble tones must all hit; the 12 sync tones may miss once.
+      // Being strict keeps noise or a shifted window from starting a fake note.
+      if (preambleMisses === 0 && misses <= 1) this.candidates.push(now);
+    }
+
+    if (this.candidates.length === 0) return;
+    // The look grid steps 6 ms, so the true start can land one look early or late.
+    // Wait two looks, then pick the start whose tone powers are the clearest.
+    if (now < this.candidates[0] + 2) return;
+
+    let bestStart = this.candidates[0];
+    let bestScore = -Infinity;
+    for (const start of this.candidates) {
+      const score = this.scoreLock(start);
+      if (score > bestScore) {
+        bestScore = score;
+        bestStart = start;
+      }
+    }
+
+    this.candidates = [];
+    this.listening = true;
+    this.collected = [];
+    this.lastLook = bestStart;
+    this.nextLook = bestStart + LOOKS_PER_TONE;
+    this.textLength = 0;
+  };
+
+  // How clear is the pattern at this start point? +1 per tone when the wanted tone is
+  // the only loud one, 0 when two tones are equal. The pattern length is a perfect score.
+  Decoder.prototype.scoreLock = function (start) {
+    const last = this.pattern.length - 1;
+    let score = 0;
+    for (let i = 0; i < this.pattern.length; i++) {
+      const wanted = this.pattern[i];
+      const p = this.powers[start - (last - i) * LOOKS_PER_TONE];
+      if (!p) return -Infinity;
+      let other = 0;
+      for (let t = 0; t < this.toneCount; t++) {
+        if (t !== wanted && p[t] > other) other = p[t];
+      }
+      score += (p[wanted] - other) / (p[wanted] + other + 1e-12);
+    }
+    return score;
+  };
+
+  // Called after each new tone. First read the length, then the text, then the checksum.
+  Decoder.prototype.readFrame = function () {
+    const count = this.collected.length;
+    const bits = this.mode.bits;
+
+    // The length is 2 bytes, high byte first: 8 tones in safe mode, 6 in fast mode.
+    if (this.textLength === 0) {
+      if (count < Math.ceil(16 / bits)) return;
+      const size = tonesToBytes(this.collected, 0, 2, bits);
+      this.textLength = size[0] * 256 + size[1];
+      if (this.textLength < 1 || this.textLength > MAX_BYTES) {
+        this.dropFrame('bad');
+        return;
+      }
+    }
+
+    // Length + text + checksum bytes, packed as one run of bits.
+    const totalBytes = 2 + this.textLength + 2;
+    const needed = Math.ceil(totalBytes * 8 / bits);
+    if (count < needed) return;
+
+    const all = tonesToBytes(this.collected, 0, totalBytes, bits);
+    const body = all.slice(0, 2 + this.textLength);
+    const sentCrc = all[all.length - 2] * 256 + all[all.length - 1];
+    if (sentCrc !== crc16(body)) {
+      this.dropFrame('crc');
+      return;
+    }
+
+    // The checksum is good, so the bytes are safe to turn into text.
+    const textBytes = new Uint8Array(body.slice(2));
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(textBytes);
+    } catch (error) {
+      this.dropFrame('bad');
+      return;
+    }
+
+    this.listening = false;
+    this.collected = [];
+    this.textLength = 0;
+    this.onText(text);
+  };
+
+  // Throw the current note away and go back to hunting for a start pattern.
+  Decoder.prototype.dropFrame = function (reason) {
+    this.listening = false;
+    this.collected = [];
+    this.textLength = 0;
+    this.onFail(reason);
+  };
+
+  return {
+    MODES: MODES,
+    MAX_CHARS: MAX_CHARS,
+    MAX_BYTES: MAX_BYTES,
+    crc16: crc16,
+    buildFrame: buildFrame,
+    encode: encode,
+    makeTone: makeTone,
+    decodeTone: decodeTone,
+    Decoder: Decoder
+  };
+})();
+/* PROTOCOL_END */
+
+/* ===== Page part: buttons, speaker, microphone, history ===== */
+(function () {
+  const MAX_CHARS = Sound.MAX_CHARS;
+  const MAX_LOUDNESS = 0.6;      // peak of the wave at 100% volume, kept below max
+  const TEST_TONE_HZ = 18500;
+  const HISTORY_KEY = 'silencioenviar.history.v1';
+
+  // Short name for document.getElementById.
+  function $(id) { return document.getElementById(id); }
+  const modeSend = $('modeSend');
+  const modeListen = $('modeListen');
+  const panelHint = $('panelHint');
+  const panelSend = $('panelSend');
+  const panelListen = $('panelListen');
+  const msg = $('msg');
+  const counter = $('counter');
+  const sendHint = $('sendHint');
+  const vol = $('vol');
+  const volOut = $('volOut');
+  const sendBtn = $('sendBtn');
+  const sendCancel = $('sendCancel');
+  const sendStatus = $('sendStatus');
+  const listenBtn = $('listenBtn');
+  const listenCancel = $('listenCancel');
+  const listenStatus = $('listenStatus');
+  const listenMeter = $('listenMeter');
+  const listenFill = $('listenFill');
+  const caught = $('caught');
+  const caughtText = $('caughtText');
+  const failBox = $('failBox');
+  const failDetail = $('failDetail');
+  const retryBtn = $('retryBtn');
+  const testBtn = $('testBtn');
+  const testMeter = $('testMeter');
+  const testFill = $('testFill');
+  const testStatus = $('testStatus');
+  const histList = $('histList');
+  const histEmpty = $('histEmpty');
+  const histCount = $('histCount');
+  const speedButtons = document.querySelectorAll('.speed-btn');
+
+  // What is going on right now.
+  let audio = null;          // AudioContext, made on the first tap
+  let playing = null;        // the sound that is playing now, if any
+  let sending = false;
+  let testing = false;
+  let listening = false;
+  let openingMic = false;
+  let mode = null;           // 'send', 'listen', or null
+  let speedName = 'safe';    // 'safe' or 'fast'; starts on safe every time
+  let decoder = null;        // the active Sound.Decoder while listening
+  let spy = null;            // also hears the other speed, so a mismatch can show the fail box
+  let micStream = null;
+  let micSource = null;
+  let micNode = null;
+  let micSink = null;        // gets the mic samples when the mic is on
+  let micToken = 0;          // lets a late permission answer know it is too late
+
+  function wait(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  // ----- Speaker -----
+
+  function getAudio() {
+    if (audio === null) {
+      const AudioType = window.AudioContext || window.webkitAudioContext;
+      try {
+        audio = new AudioType({ sampleRate: 48000, latencyHint: 'interactive' });
+      } catch (error) {
+        // Older browsers may refuse 48000 Hz. The sound code follows whatever rate we get.
+        audio = new AudioType();
+      }
+    }
+    return audio;
+  }
+
+  async function startAudio() {
+    const ctx = getAudio();
+    if (ctx.state !== 'running') {
+      try { await ctx.resume(); } catch (error) { /* a tap will try again */ }
+    }
+    return ctx;
+  }
+
+  function stopSound() {
+    const sound = playing;
+    playing = null;
+    if (sound === null) return;
+    try { sound.onended = null; sound.stop(); } catch (error) { /* already stopped */ }
+    try { sound.disconnect(); } catch (error) { /* already gone */ }
+  }
+
+  // Play a wave (made at ctx.sampleRate) through the default speaker.
+  function playWave(wave, whenDone) {
+    const ctx = getAudio();
+    stopSound();
+    const buffer = ctx.createBuffer(1, wave.length, ctx.sampleRate);
+    buffer.getChannelData(0).set(wave);
+    const sound = ctx.createBufferSource();
+    sound.buffer = buffer;
+    sound.connect(ctx.destination);
+    playing = sound;
+    sound.onended = function () {
+      if (playing !== sound) return;
+      playing = null;
+      try { sound.disconnect(); } catch (error) { /* already gone */ }
+      if (whenDone) whenDone();
+    };
+    sound.start();
+  }
+
+  // Volume slider (10..100) -> wave peak, at most MAX_LOUDNESS.
+  function volumeLevel() {
+    return MAX_LOUDNESS * (Number(vol.value) / 100);
+  }
+
+  // ----- Microphone -----
+
+  function micProblem(code, message) {
+    const problem = new Error(message);
+    problem.micCode = code;
+    return problem;
+  }
+
+  // One line the user can act on, for each way the mic can fail.
+  function explainMicError(error) {
+    if (error && error.micCode === 'insecure') return error.message;
+    const name = (error && error.name) || '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+      return 'Microphone permission is blocked. Allow the mic for this page (lock icon in the address bar), then tap Listen again.';
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+      return 'No microphone found. Connect a mic, or check the sound input in your system settings.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return 'The microphone is busy. Close other apps that use it, then tap Listen again.';
+    }
+    return 'The microphone did not start. Reload the page and try again.';
+  }
+
+  // Opens the mic. The browser asks the user for permission the first time.
+  async function openMic() {
+    if (micStream && micNode) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw micProblem('insecure', 'This page cannot use the microphone here. Open it from your GitHub Pages https link, or allow the mic in this browser.');
+    }
+
+    const token = ++micToken;
+    const wanted = {
+      echoCancellation: false,   // keep the high tones as they are
+      noiseSuppression: false,   // no filtering
+      autoGainControl: false,    // no pumping volume
+      channelCount: 1
+    };
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: wanted, video: false });
+    } catch (firstError) {
+      // Some browsers say no to channelCount. Try again with the three basic settings.
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        video: false
+      });
+    }
+
+    const ctx = await startAudio();
+    if (token !== micToken) {
+      // Listening was cancelled while the permission box was open.
+      stream.getTracks().forEach(function (track) { track.stop(); });
+      throw micProblem('cancelled', '');
+    }
+
+    micStream = stream;
+    micSource = ctx.createMediaStreamSource(stream);
+    micNode = ctx.createScriptProcessor(2048, 1, 1);
+    micNode.onaudioprocess = function (event) {
+      if (micSink) micSink(event.inputBuffer.getChannelData(0));
+    };
+    micSource.connect(micNode);
+
+    // A ScriptProcessor runs only when it reaches the speaker, so connect it through
+    // a zero-volume gain. Zero means the mic never makes a sound of its own.
+    const silent = ctx.createGain();
+    silent.gain.value = 0;
+    micNode.connect(silent);
+    silent.connect(ctx.destination);
+  }
+
+  function closeMic() {
+    micToken++;
+    micSink = null;
+    if (micNode) {
+      micNode.onaudioprocess = null;
+      try { micNode.disconnect(); } catch (error) { /* already gone */ }
+      micNode = null;
+    }
+    if (micSource) {
+      try { micSource.disconnect(); } catch (error) { /* already gone */ }
+      micSource = null;
+    }
+    if (micStream) {
+      micStream.getTracks().forEach(function (track) { track.stop(); });
+      micStream = null;
+    }
+  }
+
+  // ----- Level meters -----
+
+  // Loudness of the last mic chunk, 0..1, shown on the bars.
+  const meterLevel = { listen: 0, test: 0 };
+
+  function feedMeter(which, chunk) {
+    let sum = 0;
+    for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
+    const rms = Math.sqrt(sum / chunk.length);
+    // A square root keeps quiet sounds visible on the bar.
+    const level = Math.min(1, Math.sqrt(rms / 0.25));
+    if (level > meterLevel[which]) meterLevel[which] = level;
+  }
+
+  function drawMeters() {
+    meterLevel.listen = meterLevel.listen * 0.9;
+    meterLevel.test = meterLevel.test * 0.9;
+    if (meterLevel.listen < 0.004) meterLevel.listen = 0;
+    if (meterLevel.test < 0.004) meterLevel.test = 0;
+    listenFill.style.transform = 'scaleX(' + meterLevel.listen.toFixed(3) + ')';
+    testFill.style.transform = 'scaleX(' + meterLevel.test.toFixed(3) + ')';
+    requestAnimationFrame(drawMeters);
+  }
+
+  // ----- Small helpers -----
+
+  function setStatus(element, text, kind) {
+    element.textContent = text;
+    if (kind) element.dataset.kind = kind;
+    else delete element.dataset.kind;
+  }
+
+  // What is wrong with the text box right now? Empty string means it is fine.
+  function textProblem(text) {
+    if (text.length === 0) return 'Type a message first.';
+    if (text.length > MAX_CHARS) {
+      const over = text.length - MAX_CHARS;
+      return 'Too long by ' + over + (over === 1 ? ' character' : ' characters') + '.';
+    }
+    return '';
+  }
+
+  // The chosen speed. Both panels share it, so they always agree.
+  function chooseSpeed(next) {
+    if (sending || testing || listening || openingMic) return;
+    if (!Sound.MODES[next]) return;
+    speedName = next;
+    for (const btn of speedButtons) {
+      btn.setAttribute('aria-pressed', btn.dataset.speed === next ? 'true' : 'false');
+    }
+  }
+
+  // Buttons and panels follow the state (sending, testing, listening).
+  function updateButtons() {
+    const busy = sending || testing;
+    modeSend.disabled = busy;
+    modeListen.disabled = busy;
+    msg.disabled = sending;
+    vol.disabled = sending || testing;
+    for (const btn of speedButtons) btn.disabled = busy || listening || openingMic;
+    sendBtn.disabled = busy || textProblem(msg.value) !== '';
+    sendCancel.hidden = !sending;
+    testBtn.disabled = busy;
+    listenBtn.disabled = busy || listening || openingMic;
+    listenBtn.hidden = listening;
+    listenCancel.hidden = !listening;
+    retryBtn.disabled = busy;
+    document.body.classList.toggle('is-sending', sending);
+  }
+
+  // Counter and hint under the text box.
+  function updateCounter() {
+    const text = msg.value;
+    const problem = textProblem(text);
+    counter.textContent = text.length + ' / ' + MAX_CHARS;
+    counter.classList.toggle('over', text.length > MAX_CHARS);
+    sendHint.textContent = problem;
+    sendHint.classList.toggle('warn', text.length > MAX_CHARS);
+    updateButtons();
+  }
+
+  // Show one panel: 'send', 'listen', or null for the start hint.
+  function chooseMode(next) {
+    if (sending || testing) return;
+    if (mode === 'listen' && next !== 'listen') stopListening();
+    mode = next;
+    modeSend.setAttribute('aria-pressed', next === 'send' ? 'true' : 'false');
+    modeListen.setAttribute('aria-pressed', next === 'listen' ? 'true' : 'false');
+    panelSend.hidden = next !== 'send';
+    panelListen.hidden = next !== 'listen';
+    panelHint.hidden = next !== null;
+    if (next === 'send') updateCounter();
+    updateButtons();
+  }
+
+  // ----- Showing a note -----
+
+  // Each letter gets its own span, so the letters can pop in one by one.
+  // textContent only: text from the air is never read as HTML.
+  function showNote(text) {
+    caughtText.textContent = '';
+    Array.from(text).forEach(function (letter, index) {
+      const span = document.createElement('span');
+      span.className = 'pop';
+      span.textContent = letter;
+      span.style.animationDelay = (index * 38) + 'ms';
+      caughtText.appendChild(span);
+    });
+    caught.hidden = false;
+    caught.classList.remove('burst');
+    void caught.offsetWidth;  // small pause, so the glow animation starts again
+    caught.classList.add('burst');
+  }
+
+  function showFail(detail) {
+    failDetail.textContent = detail;
+    failBox.hidden = false;
+    failBox.classList.remove('shake');
+    void failBox.offsetWidth;
+    failBox.classList.add('shake');
+  }
+
+  function hideFail() {
+    failBox.hidden = true;
+  }
+
+  // A good note arrived from the sound code.
+  function handleNote(text) {
+    if (!listening) return;  // notes show only while this panel is listening
+    hideFail();
+    showNote(text);
+    addHistory(text);
+    setStatus(listenStatus, 'Caught a note (' + speedName + ' speed). Still listening for more…', 'ok');
+  }
+
+  // The other speed's listener heard a whole note. Show the fail box, not the text.
+  function handleForeign(otherName) {
+    if (!listening) return;
+    showFail('The other device is sending at ' + otherName + ' speed. Both devices must use the same speed. Switch this one to ' + otherName + ' and tap try again.');
+  }
+
+  // A note started but did not pass the checksum, or got cut off.
+  function handleFail(reason) {
+    if (!listening) return;
+    let detail = 'The note got cut off before the end. Keep the devices close and tap try again.';
+    if (reason === 'crc' || reason === 'bad') {
+      detail = 'The note was too noisy to read safely, so it was thrown away. Move the devices a little closer, check that both use the same speed, and try again.';
+    }
+    showFail(detail);
+  }
+
+  // ----- History: the last 20 notes, kept on this device -----
+
+  let history = loadHistory();
+
+  function loadHistory() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      if (!Array.isArray(saved)) return [];
+      const notes = saved.filter(function (item) {
+        return item && typeof item.text === 'string';
+      });
+      return notes.slice(0, 20);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveHistory() {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (error) { /* private mode */ }
+  }
+
+  function clockTime(millis) {
+    const date = new Date(millis);
+    if (isNaN(date.getTime())) return '';
+    const hours = date.getHours();
+    const minutes = date.getMinutes();
+    return (hours < 10 ? '0' : '') + hours + ':' + (minutes < 10 ? '0' : '') + minutes;
+  }
+
+  // Rebuild the list from the history array. textContent only, never innerHTML.
+  function drawHistory() {
+    histList.textContent = '';
+    for (const item of history) {
+      const row = document.createElement('li');
+      row.className = 'hist-item';
+      const time = document.createElement('span');
+      time.className = 'hist-time';
+      time.textContent = clockTime(item.t);
+      const body = document.createElement('span');
+      body.className = 'hist-text';
+      body.textContent = item.text;
+      row.appendChild(time);
+      row.appendChild(body);
+      histList.appendChild(row);
+    }
+    histEmpty.hidden = history.length > 0;
+    histCount.textContent = history.length > 0 ? String(history.length) : '';
+  }
+
+  function addHistory(text) {
+    history.unshift({ text: text, t: Date.now() });
+    if (history.length > 20) history.length = 20;
+    saveHistory();
+    drawHistory();
+  }
+
+  // ----- Send -----
+
+  async function sendText() {
+    if (sending || testing) return;
+    const text = msg.value;
+    if (textProblem(text) !== '') {
+      updateCounter();
+      return;
+    }
+
+    // The mic would hear our own speaker, so stop listening first.
+    if (listening) stopListening();
+
+    const soundMode = Sound.MODES[speedName];
+    sending = true;
+    setStatus(sendStatus, 'Sending…', '');
+    updateButtons();
+
+    try {
+      const ctx = await startAudio();
+      if (!sending) return;  // cancelled while the sound card was waking up
+      const wave = Sound.encode(text, ctx.sampleRate, volumeLevel(), soundMode);
+      const seconds = (wave.length / ctx.sampleRate).toFixed(1);
+      setStatus(sendStatus, 'Sending now at ' + soundMode.name + ' speed… (' + seconds + ' s). Keep the other device listening and close.', '');
+      playWave(wave, function () {
+        if (!sending) return;
+        sending = false;
+        updateButtons();
+        setStatus(sendStatus, 'Sent! The other device should show the note now.', 'ok');
+      });
+    } catch (error) {
+      sending = false;
+      updateButtons();
+      const reason = (error && error.message) || 'unknown error';
+      setStatus(sendStatus, 'Could not play the sound: ' + reason, 'error');
+    }
+  }
+
+  function cancelSend() {
+    if (!sending) return;
+    sending = false;
+    stopSound();  // clears the "done" handler first, so it does not run twice
+    updateButtons();
+    setStatus(sendStatus, 'Sending cancelled.', '');
+  }
+
+  // ----- Listen -----
+
+  async function listen() {
+    if (listening || openingMic || sending || testing) return;
+    const soundMode = Sound.MODES[speedName];
+    openingMic = true;
+    hideFail();
+    setStatus(listenStatus, 'Starting the microphone…', '');
+    updateButtons();
+
+    try {
+      const ctx = await startAudio();
+      await openMic();
+      if (mode !== 'listen' || sending || testing) {
+        closeMic();
+        return;
+      }
+      decoder = new Sound.Decoder(ctx.sampleRate, soundMode, handleNote, handleFail);
+      // The other speed gets its own small listener. It only says "that was the
+      // other speed", so a mixed pair shows the normal fail box, never the text.
+      const otherName = soundMode.name === 'safe' ? 'fast' : 'safe';
+      spy = new Sound.Decoder(ctx.sampleRate, Sound.MODES[otherName], function () { handleForeign(otherName); }, function () { handleForeign(otherName); });
+      listening = true;
+      micSink = function (chunk) {
+        if (!listening || !decoder || !spy) return;
+        feedMeter('listen', chunk);
+        decoder.feed(chunk);
+        spy.feed(chunk);
+      };
+    } catch (error) {
+      if (!(error && error.micCode === 'cancelled')) {
+        closeMic();
+        setStatus(listenStatus, explainMicError(error), 'error');
+      }
+      return;
+    } finally {
+      openingMic = false;
+      listenMeter.classList.toggle('active', listening);
+      updateButtons();
+    }
+    setStatus(listenStatus, 'Listening at ' + soundMode.name + ' speed… hold the other device 20–50 cm away, then send the note.', 'ok');
+  }
+
+  function stopListening() {
+    if (!listening && !openingMic && !micStream) return;
+    listening = false;
+    decoder = null;
+    spy = null;
+    closeMic();
+    listenMeter.classList.remove('active');
+    hideFail();
+    setStatus(listenStatus, 'Not listening.', '');
+    updateButtons();
+  }
+
+  // Big "Try again" button after a bad note: restart the mic and wait again.
+  async function retryListening() {
+    if (sending || testing || openingMic) return;
+    if (listening) stopListening();
+    await listen();
+  }
+
+  // ----- Test this device -----
+
+  // Measures how much 18.5 kHz energy the mic hears. 4 * power / window^2 is roughly
+  // the squared loudness of a tone at that frequency.
+  function makeToneMeter(sampleRate) {
+    const windowSize = Math.round(sampleRate * 0.02);  // 20 ms
+    const step = Math.round(sampleRate * 0.01);       // one reading every 10 ms
+    const ring = new Float32Array(windowSize);
+    let filled = 0;
+    let since = 0;
+    let sum = 0;
+    let count = 0;
+
+    return {
+      reset: function () { sum = 0; count = 0; },
+      average: function () { return count > 0 ? sum / count : 0; },
+      feed: function (chunk) {
+        let pos = 0;
+        while (pos < chunk.length) {
+          const take = Math.min(step - since, chunk.length - pos);
+          ring.copyWithin(0, take);                       // drop the oldest samples
+          for (let i = 0; i < take; i++) ring[windowSize - take + i] = chunk[pos + i];
+          pos += take;
+          since += take;
+          filled += take;
+          if (since === step) {
+            since = 0;
+            if (filled >= windowSize) {
+              const power = Sound.decodeTone(ring, 0, windowSize, TEST_TONE_HZ, sampleRate);
+              sum += 4 * power / (windowSize * windowSize);
+              count++;
+            }
+          }
+        }
+      }
+    };
+  }
+
+  async function testDevice() {
+    if (testing || sending) return;
+    if (listening) stopListening();  // the test uses the mic and the speaker, so stop decoding
+    testing = true;
+    testMeter.classList.add('active');
+    setStatus(testStatus, 'Checking… keep still for 2 seconds.', '');
+    updateButtons();
+
+    const ctx = getAudio();
+    const meter = makeToneMeter(ctx.sampleRate);
+
+    try {
+      await startAudio();
+      await openMic();
+      micSink = function (chunk) {
+        if (!testing) return;
+        feedMeter('test', chunk);
+        meter.feed(chunk);
+      };
+
+      await wait(500);          // listen to the room first, as a baseline
+      const before = meter.average();
+      meter.reset();
+
+      playWave(Sound.makeTone(TEST_TONE_HZ, 1.0, ctx.sampleRate, volumeLevel()), null);
+      await wait(800);          // the middle of the 1 second tone
+      const during = meter.average();
+
+      if (during > 1e-6 && (during > before * 6 || before < 1e-9)) {
+        setStatus(testStatus, 'Yes! The mic hears the 18.5 kHz tone. This device can receive notes.', 'ok');
+      } else if (during > 1e-7 && during > before * 2) {
+        setStatus(testStatus, 'The mic barely hears the 18.5 kHz tone. It may work only at close range. Try the other device too.', 'warn');
+      } else {
+        setStatus(testStatus, 'The mic did not hear the 18.5 kHz tone. This device cannot hear near-ultrasound well. Try the other device, or move the devices closer (10–20 cm).', 'error');
+      }
+    } catch (error) {
+      if (!(error && error.micCode === 'cancelled')) setStatus(testStatus, explainMicError(error), 'error');
+    } finally {
+      stopSound();
+      testing = false;
+      testMeter.classList.remove('active');
+      closeMic();
+      updateButtons();
+    }
+  }
+
+  // ----- Buttons and taps -----
+
+  modeSend.addEventListener('click', function () {
+    if (mode !== 'send') chooseMode('send');
+  });
+  modeListen.addEventListener('click', function () {
+    if (mode !== 'listen') chooseMode('listen');
+  });
+  msg.addEventListener('input', updateCounter);
+  for (const btn of speedButtons) {
+    btn.addEventListener('click', function () { chooseSpeed(btn.dataset.speed); });
+  }
+  vol.addEventListener('input', function () { volOut.textContent = vol.value + '%'; });
+  sendBtn.addEventListener('click', sendText);
+  sendCancel.addEventListener('click', cancelSend);
+  listenBtn.addEventListener('click', listen);
+  listenCancel.addEventListener('click', function () {
+    stopListening();
+    setStatus(listenStatus, 'Listening stopped.', '');
+  });
+  retryBtn.addEventListener('click', retryListening);
+  testBtn.addEventListener('click', testDevice);
+
+  // Phones need a tap before sound is allowed. Wake the audio on any tap.
+  document.addEventListener('pointerdown', function () {
+    if (audio !== null && audio.state === 'suspended') {
+      audio.resume().catch(function () { /* the next tap will try again */ });
+    }
+  }, { passive: true });
+
+  // Coming back to the tab after a while: wake the audio if we are still listening.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && listening && audio !== null && audio.state === 'suspended') {
+      audio.resume().catch(function () { /* the next tap will try again */ });
+    }
+  });
+
+  // ----- First paint -----
+
+  volOut.textContent = vol.value + '%';
+  chooseSpeed(speedName);
+  drawHistory();
+  updateCounter();
+  requestAnimationFrame(drawMeters);
+
+  // The service worker makes the app work offline. It needs http or https, so it is
+  // skipped when the file is opened straight from disk.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* offline still works from cache next time */ });
+    });
+  }
+})();
+</script>
+</body>
+</html>
