@@ -4,14 +4,14 @@
   This is a small helper the browser keeps in the background. It saves every file
   the app needs into a cache, so the app still opens with no internet.
 
-  It runs only when the page is served over http or https (GitHub Pages, for
-  example). Opening index.html straight from disk never uses it.
+  It runs only when the page is served over http or https (a static web host,
+  for example). Opening index.html straight from disk never uses it.
 */
 
-const VERSION = 'v2';
+const VERSION = 'v6';
 const CACHE_NAME = 'silencioenviar-' + VERSION;
 
-// Every file the app needs. Change VERSION above when you upload a new index.html;
+// Every file the app needs. Change VERSION above when a new index.html is uploaded;
 // the old cache is then thrown away and these files are saved again.
 const FILES = [
   './',

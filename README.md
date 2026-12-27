@@ -10,68 +10,38 @@ No internet, no server, no accounts. The sound is the only thing that travels be
 
 ---
 
-## 1. Open it on the MacBook (no internet needed)
+## 1. Open it
 
 1. Open the folder `silencioenviar`.
-2. Double-click **`index.html`**. It opens in Chrome or Safari.
+2. Double-click **`index.html`**. It opens in a web browser.
 3. Keep the other files next to it (`manifest.json`, `sw.js`, `icon-*.png`, `apple-touch-icon.png`, and the `fonts` folder). The page still works without them, but it looks best with the `fonts` folder.
 
-To try it on one Mac you need two browser windows (or a Mac plus the phone), one sending and one listening. Put the speaker near the microphone.
+A test on one computer needs two browser windows, or a computer plus a second device: one sending and one listening. Put the speaker near the microphone.
 
 > Tip: a laptop often plays 18.5 kHz fine, but its microphone may not hear it well. Use **"Test this device"** to check both sides.
 
-## 2. Put it online with GitHub Pages (free)
+## 2. Put it online
 
-You need a GitHub account. Internet is needed only for this upload.
+The files can go on any static web host: upload `index.html`, `manifest.json`, `sw.js`, the icons and the `fonts` folder together, in the same place. No server code runs.
 
-1. Go to <https://github.com> and sign in.
-2. Click **+** (top right) > **New repository**.
-3. Name it `silencioenviar`. Choose **Public**. Click **Create repository**.
-4. On the next page click **uploading an existing file** (or **Add file > Upload files**).
-5. Drag these into the page from your folder:
-   - `index.html`
-   - `manifest.json`
-   - `sw.js`
-   - `icon-192.png`, `icon-512.png`, `icon-1024.png`, `apple-touch-icon.png`
-   - the whole `fonts` folder
-6. Scroll down and click **Commit changes**.
-7. Go to **Settings** (top of the repo) > **Pages** (left menu).
-8. Under **Build and deployment**: Source = **Deploy from a branch**. Branch = **main**, folder = **/ (root)**. Click **Save**.
-9. Wait 1 to 3 minutes. Reload the page. Your link appears at the top:
-   `https://YOUR-NAME.github.io/silencioenviar/`
+## 3. Use it
 
-All the files must be in the same place (the top level of the repo). Do not put them inside another folder.
-
-> If you see a hidden folder called `.cloud-attachments` or `.freebuff` in your project folder, leave it out. GitHub Pages does not need it.
-
-## 3. Install it on the OnePlus 15R (Android Chrome)
-
-1. Open your link `https://YOUR-NAME.github.io/silencioenviar/` in **Chrome**.
-2. Wait until the page has fully loaded (this first load needs internet).
-3. Tap the **three dots** menu (top right).
-4. Tap **Add to Home screen** or **Install app**, then **Install**.
-5. Open **silencioenviar** from your home screen. It opens like a normal app, with no browser bar.
-
-After the first load and install, the app works **offline**. You can turn on airplane mode and it still works. Internet is needed only on the first open and install.
-
-## 4. Use it
-
-- **SEND** (coral button): type a note, set the volume (70% is a good start), pick a speed, tap **Send**. Hold the phone speaker 20 to 50 cm from the other device's microphone.
-- **LISTEN** (teal button): pick the same speed, tap **Start listening**, then let the other device send. The note pops in with a green glow. Nothing is played on receive.
-- **Speed: safe / fast**: the switch in both panels. Safe is the default every time the page opens. Both devices must use the same speed. If they do not match, the note is rejected and the normal fail box shows with a hint to switch speed. Fast sends a 150-character note in about 7 seconds instead of about 15, but it is less robust in a noisy room or at a distance. Use safe first; use fast only when both devices are close and quiet. The status line shows the chosen speed while sending and listening.
-- **Test this device** always plays the safe-mode 18.5 kHz tone for 1 second and tells you if the mic hears it.
+- **SEND** (coral button): type a note, pick a speed, tap **Send**. Every note plays at the same fixed level. Hold the phone speaker 20 to 50 cm from the other device's microphone.
+- **LISTEN** (teal button): pick the same speed, tap **Start listening**, then let the other device send. The note pops in with a green glow and stays in the panel after listening stops, until a new listen starts or a new note arrives. Nothing is played on receive.
+- **Panels:** tap the active **SEND** or **LISTEN** button again to fold its panel shut. Tap the other button to switch.
+- **Speed: safe / fast**: the switch in both panels. Safe is the default every time the page opens. Two devices must use the same speed. If they do not match, the note is rejected and the normal fail box shows with a hint to switch speed. Fast sends a 150-character note in about 7 seconds instead of about 15, but it is less reliable in a noisy room or at a distance. Use safe first; use fast only when both devices are close and quiet. The status line shows the chosen speed while sending and listening.
+- **Test this device** always plays the safe-mode 18.5 kHz tone for 1 second and reports if the mic hears it.
 - A failed note shows **"Didn't catch that, try again."** with a big **Try again** button. Wrong text is never shown.
-- The last 20 caught notes are kept on the device (in the browser's local storage).
+- **Caught notes:** the last 20 notes stay on the device (in the browser's local storage), newest first. The header shows the count, like **3 of 20**. Each note has a small **×** to remove just that note. **Clear all** removes every note. Removed notes fade and slide out.
 
 ## Good to know
 
-- Use one device as sender and the other as listener at the same time? No. Use one sender and one listener.
-- If the mic hears nothing: move closer, raise the volume, keep the room quiet, and try both directions (the other device may hear better).
-- On the Mac, the browser may ask for microphone permission. Allow it.
-- The microphone is used only while the Listen panel is active or while you run the test. Nothing is recorded or uploaded.
-- iPhone: Safari works as a sender. If its mic does not hear 18.5 kHz, use the Android phone as the listener.
-- If you later change `index.html`, open `sw.js` and change `VERSION = 'v2'` to `'v3'`, then upload both files again. That tells installed apps to fetch the new version.
-- Opening `index.html` from disk (`file://`) never registers the service worker. The service worker is used only over https on GitHub Pages.
+- One sender and one listener only. Do not use one device as sender and listener at the same time.
+- If the mic hears nothing: move closer, keep the room quiet, and try both directions (the other device may hear better).
+- The browser may ask for microphone permission. Allow it.
+- The microphone is used only while the Listen panel is active or while the test runs. Nothing is recorded or uploaded.
+- After a change to `index.html`, open `sw.js` and change `VERSION = 'v6'` to `'v7'`, then upload both files again. That tells installed apps to fetch the new version.
+- Opening `index.html` from disk (`file://`) never registers the service worker. The service worker is used only when the page is served over http or https.
 
 ## Files
 
@@ -89,23 +59,25 @@ After the first load and install, the app works **offline**. You can turn on air
 
 Open `index.html` and look at the script near the bottom. The first part is the sound code, marked `Sound`. The second part is the page code: buttons, speaker, microphone and history.
 
-**Tones.** A note in **safe mode** uses 4 fixed tones: 18125, 18375, 18625 and 18875 Hz. They are 250 Hz apart, so the mic can still tell them apart when room echo smears the sound. Each tone means 2 bits: 00, 01, 10 or 11. The band is fixed at 18.0 to 19.0 kHz for two reasons. First, almost nobody can hear sound that high, so the note stays quiet. Second, every copy of the app uses the same table, so your Mac and your phone can talk to each other without asking the internet anything.
+**Tones.** A note in **safe mode** uses 4 fixed tones: 18125, 18375, 18625 and 18875 Hz. They are 250 Hz apart, so the mic can still tell them apart when room echo smears the sound. Each tone means 2 bits: 00, 01, 10 or 11. The band is fixed at 18.0 to 19.0 kHz for two reasons. First, almost nobody can hear sound that high, so the note stays quiet. Second, every copy of the app uses the same table, so any two devices can talk to each other without asking the internet anything.
 
-**Fast mode.** Fast mode uses 8 tones, 250 Hz apart: 17625, 17875, 18125, 18375, 18625, 18875, 19125 and 19375 Hz. Each tone means 3 bits. One tone lasts 16 ms instead of 24 ms. So fast mode carries 3 bits every 16 ms, about 187 bits per second, and a 150-character note takes about 7 seconds instead of about 15. Both speeds read from one table in the code (`MODES`), so the tones, the timing and the start pattern cannot drift apart. Fast stays below 19.5 kHz because tests showed that the top of the band (19500 to 19750 Hz) failed too often with echo and noise. Fast mode is less robust than safe mode, so use it only when the devices are close and the room is quiet.
+**Fast mode.** Fast mode uses 8 tones, 250 Hz apart: 17625, 17875, 18125, 18375, 18625, 18875, 19125 and 19375 Hz. Each tone means 3 bits. One tone lasts 16 ms instead of 24 ms. So fast mode carries 3 bits every 16 ms, about 187 bits per second, and a 150-character note takes about 7 seconds instead of about 15. Both speeds read from one table in the code (`MODES`), so the tones, the timing and the start pattern cannot drift apart. Fast stays below 19.5 kHz because tests showed that the top of the band (19500 to 19750 Hz) failed too often with echo and noise. Fast mode is less reliable than safe mode, so use it only when the devices are close and the room is quiet.
 
 **Mixed speeds.** While listening, the page also runs a small helper listener for the other speed. It never shows text; it only notices when a note arrives at the other speed. Then the normal fail box shows and says which speed the other device used.
 
-**Timing.** One safe-mode tone lasts 24 ms. That is long enough to ride over echo and short enough to stay near 10 bytes per second. A fast-mode tone lasts 16 ms. Every tone fades in and out over 2 ms, so there are no clicks. The mic code looks at the sound every 6 ms in safe mode (every 4 ms in fast mode) and asks: which tone is loudest? It judges the early part of each tone: 16 ms of the 24 ms in safe mode, 10 ms of the 16 ms in fast mode. Echo of the tone before arrives late, so less of it lands there.
+**Timing.** One safe-mode tone lasts 24 ms. That is long enough to ride over echo and short enough to stay near 10 bytes per second. A fast-mode tone lasts 16 ms. Every tone fades in and out over 3 ms. Right after the last tone comes a 100 ms tail of silence, and the sound fades to zero over that whole tail, so the burst ends on silence instead of a click. The mic code ignores the tail. The mic code looks at the sound every 6 ms in safe mode (every 4 ms in fast mode) and asks: which tone is loudest? It judges the early part of each tone: 15 ms of the 24 ms in safe mode, 9 ms of the 16 ms in fast mode. Echo of the tone before arrives late, so less of it lands there.
 
 **Speed of each mode.** Safe: 2 bits every 24 ms is about 83 bits per second before the frame parts are counted. A 10-character note takes about 2 seconds, a 150-character note about 15 seconds. Fast: 3 bits every 16 ms is about 187 bits per second before the frame parts are counted. A 10-character note takes about 1 second, a 150-character note about 7 seconds.
 
 **Frame.** A note has four parts, one after the other:
 
-1. Start pattern: 8 tones that flip between low and high, then 12 fixed tones. The listener does not know when a note begins. When it hears this exact pattern, it knows where the text starts and which 6 ms steps line up with the tones.
-2. Length: the text size in bytes, written as 16 bits (8 tones). Text is turned into bytes with UTF-8, where a letter is 1 to 4 bytes.
+1. Start pattern: 8 tones that flip between low and high, then 12 fixed tones. The listener does not know when a note begins. When it hears this exact pattern, it knows where the text starts and which look steps line up with the tones.
+2. Length: the text size in bytes, written as 16 bits (8 tones).
 3. Text: the UTF-8 bytes, 4 tones per byte in safe mode, or packed 3 bits per tone in fast mode (with a few zero bits at the very end).
 4. Checksum: 2 bytes (8 tones in safe mode, 6 in fast mode) of CRC-16.
 
-**Checksum.** CRC-16 is a short fingerprint of the length and the text bytes. The sender puts it at the end, and the listener makes the same fingerprint from what it heard. If one bit flipped because of noise, the two fingerprints do not match. The note is dropped and you see "Didn't catch that, try again." The app never shows text it could not check.
+**Checksum.** CRC-16 is a short fingerprint of the length and the text bytes. The sender puts it at the end, and the listener makes the same fingerprint from what it heard. If one bit flipped because of noise, the two fingerprints do not match. The note is dropped and the page shows "Didn't catch that, try again." The app never shows text it could not check.
 
-**Why it takes a moment.** 2 bits every 24 ms is about 83 bits per second before the frame parts are counted. A 10-character note takes about 2 seconds. A full 150-character note takes about 15 seconds in safe mode, and about 7 seconds in fast mode. note takes about 15 seconds.
+**Level and clicks.** Every note plays at one fixed peak level (0.6 of full scale). The wave fades in and out at the edges of each tone and over the 100 ms tail after the last tone. The page's gain node adds a short fade in at the start and a fade to zero over the same 100 ms tail. The fade ends at the end of the wave; after that the page stops the source and closes its nodes.
+
+**Note length.** The 100 ms tail replaces the old 32 to 48 ms trailing silence and its 30 ms fade, so a note is about 50 to 70 ms longer than before. All tones, symbol timing and frame parts are unchanged.

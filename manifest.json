@@ -1,6 +1,5 @@
 {
-  "name": "silencioenviar",
-  "short_name": "silencioenviar",
+  "name": "SilencioEnviar",
   "description": "Send tiny notes between nearby devices with near-ultrasonic sound. No internet, no server, no accounts.",
   "id": "./",
   "start_url": "./",
