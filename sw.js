@@ -8,7 +8,7 @@
   for example). Opening index.html straight from disk never uses it.
 */
 
-const VERSION = 'v6';
+const VERSION = 'v8';
 const CACHE_NAME = 'silencioenviar-' + VERSION;
 
 // Every file the app needs. Change VERSION above when a new index.html is uploaded;

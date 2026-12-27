@@ -146,7 +146,7 @@ body::before {
   box-shadow: 0 14px 34px rgba(127, 184, 179, 0.28), inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -4px 0 rgba(0, 0, 0, 0.14);
 }
 .mode-btn:hover:not(:disabled) { transform: translateY(-4px) scale(1.025); }
-.mode-btn:active:not(:disabled) { transform: translateY(2px) scale(0.95); transition-duration: 0.09s; }
+.mode-btn:active:not(:disabled) { transform: translateY(2px); transition-duration: 0.09s; }
 .mode-btn[aria-pressed='true'] { transform: translateY(-2px) scale(1.02); }
 .mode-btn.coral[aria-pressed='true'] { box-shadow: 0 0 0 3px rgba(246, 173, 151, 0.7), 0 16px 40px rgba(232, 146, 124, 0.45); }
 .mode-btn.teal[aria-pressed='true'] { box-shadow: 0 0 0 3px rgba(154, 214, 208, 0.7), 0 16px 40px rgba(127, 184, 179, 0.42); }
@@ -164,17 +164,12 @@ body::before {
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
 }
 .card h2 { margin: 0 0 14px; font-family: var(--font-title); font-weight: 600; font-size: 1.32rem; }
-.panel { animation: card-in 0.55s var(--bounce) both; }
 @keyframes card-in {
   from { opacity: 0; transform: translateY(16px) scale(0.96); }
   to { opacity: 1; transform: none; }
 }
-/* Closing a panel folds it shut: it lifts a little, squashes flat and fades. */
-.panel.fold { transform-origin: top center; pointer-events: none; animation: card-fold 0.24s ease-in both; }
-@keyframes card-fold {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(-6px) scaleY(0.82) scaleX(0.98); }
-}
+/* A panel ignores taps while it folds away. */
+.panel.folding { pointer-events: none; }
 
 /* Round buttons with a springy press */
 .btn {
@@ -193,7 +188,7 @@ body::before {
   transition: transform 0.34s var(--bounce), box-shadow 0.25s ease, opacity 0.2s ease, background 0.2s ease;
 }
 .btn:hover:not(:disabled) { transform: translateY(-3px) scale(1.035); }
-.btn:active:not(:disabled) { transform: translateY(1px) scale(0.94); transition-duration: 0.08s; }
+.btn:active:not(:disabled) { transform: translateY(1px); transition-duration: 0.08s; }
 .btn:disabled { opacity: 0.42; cursor: not-allowed; }
 .btn.big { width: 100%; min-height: 64px; font-size: 1.3rem; }
 .btn.coral {
@@ -496,7 +491,7 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
     <p id="testStatus" class="status" role="status" aria-live="polite"></p>
   </section>
 
-  <section class="card" aria-labelledby="histTitle">
+  <section id="histCard" class="card" aria-labelledby="histTitle">
     <div class="hist-head">
       <h2 id="histTitle">Caught notes</h2>
       <div class="hist-tools">
@@ -524,7 +519,7 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
 const Sound = (function () {
   // One table holds every speed. The sender, the listener and the start pattern
   // all read from this table, so they can never disagree about a tone or a timing.
-  //   safe: 4 tones 250 Hz apart (18125 to 18875 Hz), 2 bits per tone, 24 ms per tone.
+  //   safe: 4 tones 250 Hz apart (18125 to 18875 Hz), 2 bits per tone, 48 ms per tone.
   //   fast: 8 tones 250 Hz apart (17625 to 19375 Hz), 3 bits per tone, 16 ms per tone.
   // Fast stays below 19.5 kHz because the top of the band was too weak in tests,
   // and above 17.5 kHz where most people start to hear it.
@@ -539,7 +534,7 @@ const Sound = (function () {
       name: 'safe',
       tones: makeTones(18125, 250, 4),
       bits: 2,
-      symbolMs: 24,
+      symbolMs: 48,
       // The listener does not know when a note starts, so every note opens with a
       // known pattern: 8 tones flipping low and high, then 12 fixed tones.
       preamble: [0, 3, 0, 3, 0, 3, 0, 3],
@@ -571,12 +566,12 @@ const Sound = (function () {
   }
 
   // The mic code checks the sound in small looks. One tone lasts 4 looks:
-  // 6 ms per look in safe mode, 4 ms per look in fast mode.
+  // 12 ms per look in safe mode, 4 ms per look in fast mode.
   const LOOKS_PER_TONE = 4;
 
-  // Each tone fades in and out over 3 ms. Right after the last tone comes a
-  // 100 ms tail of silence, and the wave fades to zero over that whole tail.
-  // Without the fades, jumps in the wave click. The receiver ignores the tail.
+  // Every tone fades in and out over 3 ms, the last tone too, so each tone starts
+  // and ends on zero. Right after the last tone comes a 100 ms tail of silence.
+  // The receiver ignores the tail.
   const FADE_MS = 3;
   const TAIL_MS = 100;
 
@@ -640,27 +635,206 @@ const Sound = (function () {
     return bytes;
   }
 
-  // The full list of tones for a note: start pattern, length, text bytes, checksum.
-  // Length, text and checksum are one run of bits, so the small zero pad at the
-  // end of fast mode lands after the checksum and never in the middle.
+  // The full list of tones for a note: start pattern, length, then the coded bytes
+  // (length, text, CRC, and Reed-Solomon parity). The length goes first as plain
+  // tones so the listener knows how many tones to collect. It is sent again inside
+  // the coded part, where errors can be fixed.
   function buildFrame(payload, mode) {
     const length = payload.length;
-    const body = new Uint8Array(2 + length);
-    body[0] = (length >> 8) & 0xff;
-    body[1] = length & 0xff;
-    body.set(payload, 2);
+    const header = new Uint8Array(2);
+    header[0] = (length >> 8) & 0xff;
+    header[1] = length & 0xff;
 
-    const crc = crc16(body);
-    const frame = new Uint8Array(body.length + 2);
-    frame.set(body, 0);
-    frame[frame.length - 2] = (crc >> 8) & 0xff;
-    frame[frame.length - 1] = crc & 0xff;
+    const message = new Uint8Array(4 + length);
+    message.set(header, 0);
+    message.set(payload, 2);
+    const crc = crc16(message.subarray(0, 2 + length));
+    message[2 + length] = (crc >> 8) & 0xff;
+    message[3 + length] = crc & 0xff;
 
-    return mode.pattern.concat(bytesToTones(frame, mode.bits));
+    const coded = fecEncode(Array.from(message));
+    return mode.pattern.concat(bytesToTones(header, mode.bits), bytesToTones(coded, mode.bits));
+  }
+
+  // ----- Error correction: Reed-Solomon over bytes, one byte is a group of tones -----
+  // One byte is 4 tones in safe mode or 3 tones in fast mode. A wrong tone changes
+  // one or two bytes. Each block carries parity bytes, so a few wrong bytes are
+  // fixed before the CRC check. Field: GF(256), prime polynomial 0x11d, base 2.
+  const FIELD_EXP = new Uint8Array(512);
+  const FIELD_LOG = new Uint8Array(256);
+  (function buildField() {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      FIELD_EXP[i] = x;
+      FIELD_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) FIELD_EXP[i] = FIELD_EXP[i - 255];
+  })();
+
+  function fieldMul(a, b) {
+    if (a === 0 || b === 0) return 0;
+    return FIELD_EXP[FIELD_LOG[a] + FIELD_LOG[b]];
+  }
+
+  function fieldDiv(a, b) {
+    if (a === 0) return 0;
+    return FIELD_EXP[((FIELD_LOG[a] - FIELD_LOG[b]) % 255 + 255) % 255];
+  }
+
+  function fieldPow(a, n) {
+    if (a === 0) return 0;
+    return FIELD_EXP[((FIELD_LOG[a] * n) % 255 + 255) % 255];
+  }
+
+  function fieldInv(a) {
+    return FIELD_EXP[255 - FIELD_LOG[a]];
+  }
+
+  function fieldEval(poly, x) {
+    let value = 0;
+    for (let i = 0; i < poly.length; i++) value = fieldMul(value, x) ^ poly[i];
+    return value;
+  }
+
+  function polyMul(a, b) {
+    const out = new Array(a.length + b.length - 1).fill(0);
+    for (let i = 0; i < a.length; i++) {
+      for (let j = 0; j < b.length; j++) out[i + j] ^= fieldMul(a[i], b[j]);
+    }
+    return out;
+  }
+
+  function polyAdd(a, b) {
+    const length = Math.max(a.length, b.length);
+    const out = new Array(length).fill(0);
+    for (let i = 0; i < a.length; i++) out[i + length - a.length] ^= a[i];
+    for (let i = 0; i < b.length; i++) out[i + length - b.length] ^= b[i];
+    return out;
+  }
+
+  function polyScale(poly, factor) {
+    return poly.map(function (value) { return fieldMul(value, factor); });
+  }
+
+  // The generator polynomial has roots a^0 to a^(nsym-1), where a is base 2.
+  function rsGenerator(nsym) {
+    let gen = [1];
+    for (let i = 0; i < nsym; i++) gen = polyMul(gen, [1, FIELD_EXP[i]]);
+    return gen;
+  }
+
+  // Add nsym parity bytes to one block of data bytes.
+  function rsEncodeBlock(data, nsym) {
+    const gen = rsGenerator(nsym);
+    const work = data.concat(new Array(nsym).fill(0));
+    for (let i = 0; i < data.length; i++) {
+      const coef = work[i];
+      if (coef) for (let j = 0; j < gen.length; j++) work[i + j] ^= fieldMul(gen[j], coef);
+    }
+    return data.concat(work.slice(data.length));
+  }
+
+  // Fix up to nsym/2 wrong bytes in one block. Returns the data bytes, or null.
+  function rsDecodeBlock(code, nsym) {
+    const synd = [];
+    for (let i = 0; i < nsym; i++) synd.push(fieldEval(code, FIELD_EXP[i]));
+    let any = false;
+    for (let i = 0; i < nsym; i++) if (synd[i] !== 0) any = true;
+    if (!any) return code.slice(0, code.length - nsym);
+
+    // Berlekamp-Massey finds the error locator polynomial.
+    let loc = [1];
+    let old = [1];
+    for (let i = 0; i < nsym; i++) {
+      let delta = synd[i];
+      for (let j = 1; j < loc.length; j++) delta ^= fieldMul(loc[loc.length - 1 - j], synd[i - j]);
+      old = old.concat([0]);
+      if (delta !== 0) {
+        if (old.length > loc.length) {
+          const next = polyScale(old, delta);
+          old = polyScale(loc, fieldInv(delta));
+          loc = next;
+        }
+        loc = polyAdd(loc, polyScale(old, delta));
+      }
+    }
+    while (loc.length && loc[0] === 0) loc.shift();
+    const errors = loc.length - 1;
+    if (errors === 0 || errors * 2 > nsym) return null;
+
+    // Chien search: the error positions are the roots of the reversed locator.
+    const flipped = loc.slice().reverse();
+    const spots = [];
+    for (let i = 0; i < code.length; i++) {
+      if (fieldEval(flipped, FIELD_EXP[i]) === 0) spots.push(code.length - 1 - i);
+    }
+    if (spots.length !== errors) return null;
+
+    // Solve for the error size at each spot, then verify every syndrome is zero.
+    const xs = spots.map(function (spot) { return fieldPow(2, code.length - 1 - spot); });
+    const rows = [];
+    for (let i = 0; i < errors; i++) {
+      const row = new Array(errors + 1).fill(0);
+      for (let j = 0; j < errors; j++) row[j] = fieldPow(xs[j], i);
+      row[errors] = synd[i];
+      rows.push(row);
+    }
+    for (let col = 0; col < errors; col++) {
+      let pivot = col;
+      while (pivot < errors && rows[pivot][col] === 0) pivot++;
+      if (pivot === errors) return null;
+      const swap = rows[col]; rows[col] = rows[pivot]; rows[pivot] = swap;
+      const lead = fieldInv(rows[col][col]);
+      for (let c = col; c <= errors; c++) rows[col][c] = fieldMul(rows[col][c], lead);
+      for (let r = 0; r < errors; r++) {
+        if (r !== col && rows[r][col] !== 0) {
+          const factor = rows[r][col];
+          for (let c = col; c <= errors; c++) rows[r][c] ^= fieldMul(factor, rows[col][c]);
+        }
+      }
+    }
+    const fixed = code.slice();
+    for (let j = 0; j < errors; j++) fixed[spots[j]] ^= rows[j][errors];
+    for (let i = 0; i < nsym; i++) if (fieldEval(fixed, FIELD_EXP[i]) !== 0) return null;
+    return fixed.slice(0, fixed.length - nsym);
+  }
+
+  // Blocks are at most 180 data bytes, with about 20 percent parity bytes each.
+  // Parity count is always even, so every parity byte helps correct errors.
+  const RS_BLOCK = 180;
+
+  function rsParityCount(dataBytes) {
+    return 2 * Math.max(1, Math.round(dataBytes / 8));
+  }
+
+  function fecPlan(dataBytes) {
+    const count = Math.max(1, Math.ceil(dataBytes / RS_BLOCK));
+    const plan = [];
+    for (let b = 0; b < count; b++) {
+      const from = Math.floor(dataBytes * b / count);
+      const to = Math.floor(dataBytes * (b + 1) / count);
+      const size = to - from;
+      plan.push({ data: size, parity: rsParityCount(size) });
+    }
+    return plan;
+  }
+
+  function fecEncode(data) {
+    const plan = fecPlan(data.length);
+    const out = [];
+    let at = 0;
+    for (const block of plan) {
+      const code = rsEncodeBlock(data.slice(at, at + block.data), block.parity);
+      for (const value of code) out.push(value);
+      at += block.data;
+    }
+    return out;
   }
 
   // Turn text into a sound wave: a Float32Array of numbers from -1 to 1.
-  // amp is the peak level, kept at 0.6 or below. mode picks the speed.
+  // amp is the peak level, kept at 0.9 or below. mode picks the speed.
   function encode(text, sampleRate, amp, mode) {
     const payload = new TextEncoder().encode(text);
     const tones = buildFrame(payload, mode);
@@ -670,26 +844,23 @@ const Sound = (function () {
     const toneSamples = look * LOOKS_PER_TONE;
     const fadeSamples = Math.max(1, Math.round(sampleRate * FADE_MS / 1000));
     const gap = look * 8;  // a little silence before the first tone
-    // The tail is 100 ms of silence after the last tone. The wave fades to zero
-    // over the whole tail, so it ends on exact zero.
+    // The tail is 100 ms of silence after the last tone. The wave already ends
+    // on zero there; the page's gain node fades to zero over the same tail.
     const tailSamples = Math.max(1, Math.round(sampleRate * TAIL_MS / 1000));
 
     const wave = new Float32Array(gap + tones.length * toneSamples + tailSamples);
     let phase = 0;
     let at = gap;
-    let lastStep = 0;
 
     for (let t = 0; t < tones.length; t++) {
       const tone = tones[t];
-      const isLast = t === tones.length - 1;
       const step = 2 * Math.PI * mode.tones[tone] / sampleRate;
-      lastStep = step;
       for (let i = 0; i < toneSamples; i++) {
         // Volume shape: rise over the first 3 ms, stay at 1, fall over the last 3 ms.
-        // The last tone skips its own fall; the long end fade below takes its place.
+        // Every tone uses this shape, so the last tone also ends on exact zero.
         let volume = 1;
         if (i < fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * i / fadeSamples);
-        if (!isLast && i >= toneSamples - fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * (toneSamples - 1 - i) / fadeSamples);
+        if (i >= toneSamples - fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * (toneSamples - 1 - i) / fadeSamples);
         wave[at] = amp * volume * Math.sin(phase);
         at++;
         // Keep the wave moving from tone to tone, so the joins stay smooth.
@@ -697,28 +868,22 @@ const Sound = (function () {
         if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
       }
     }
-
-    // Let the last tone die away smoothly to zero over the 100 ms tail.
-    for (let i = 0; i < tailSamples; i++) {
-      const volume = 0.5 + 0.5 * Math.cos(Math.PI * (i + 1) / tailSamples);  // 1 down to 0
-      wave[at] = amp * volume * Math.sin(phase);
-      at++;
-      phase += lastStep;
-      if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
-    }
+    // The rest of the wave is the tail: 100 ms of zeros.
     return wave;
   }
 
-  // A plain beep with soft edges, used by the "test this device" button.
+  // A plain beep with soft cosine edges and a 100 ms zero tail, used by the
+  // "test this device" button. The edges are baked into the wave.
   function makeTone(freq, seconds, sampleRate, amp) {
     const count = Math.round(sampleRate * seconds);
-    const fadeSamples = Math.max(1, Math.round(sampleRate * 0.012));
-    const wave = new Float32Array(count);
+    const fadeSamples = Math.max(1, Math.round(sampleRate * 0.02));
+    const tailSamples = Math.max(1, Math.round(sampleRate * TAIL_MS / 1000));
+    const wave = new Float32Array(count + tailSamples);
     const step = 2 * Math.PI * freq / sampleRate;
     for (let i = 0; i < count; i++) {
       let volume = 1;
-      if (i < fadeSamples) volume = i / fadeSamples;
-      if (i >= count - fadeSamples) volume = (count - 1 - i) / fadeSamples;
+      if (i < fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * i / fadeSamples);
+      if (i >= count - fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * (count - 1 - i) / fadeSamples);
       wave[i] = amp * volume * Math.sin(step * i);
     }
     return wave;
@@ -753,7 +918,7 @@ const Sound = (function () {
     this.toneSamples = this.look * LOOKS_PER_TONE;
     this.fadeSamples = Math.round(sampleRate * FADE_MS / 1000);
 
-    // A tone is judged from its early part: 16 of 24 ms in safe mode, 10 of 16 ms in
+    // A tone is judged from its early part: 33 of 48 ms in safe mode, 9 of 16 ms in
     // fast mode. The early part is cleaner: echo of the tone before arrives late,
     // so less of it lands in this window. The answer is ready one look after the
     // sound, so the code looks back one look at the right piece of the wave.
@@ -784,6 +949,9 @@ const Sound = (function () {
     this.nextLook = 0;
     this.lastLook = 0;
     this.textLength = 0;
+    this.plan = [];
+    this.codedBytes = 0;
+    this.needed = 0;
   }
 
   Decoder.prototype.feed = function (chunk) {
@@ -930,30 +1098,51 @@ const Sound = (function () {
     return score;
   };
 
-  // Called after each new tone. First read the length, then the text, then the checksum.
+  // Called after each new tone. First read the length, then collect the coded
+  // tones, fix wrong bytes with Reed-Solomon, and check the CRC last.
   Decoder.prototype.readFrame = function () {
     const count = this.collected.length;
     const bits = this.mode.bits;
+    const headerTones = Math.ceil(16 / bits);
 
     // The length is 2 bytes, high byte first: 8 tones in safe mode, 6 in fast mode.
     if (this.textLength === 0) {
-      if (count < Math.ceil(16 / bits)) return;
+      if (count < headerTones) return;
       const size = tonesToBytes(this.collected, 0, 2, bits);
       this.textLength = size[0] * 256 + size[1];
       if (this.textLength < 1 || this.textLength > MAX_BYTES) {
         this.dropFrame('bad');
         return;
       }
+      this.plan = fecPlan(this.textLength + 4);
+      this.codedBytes = 0;
+      for (const block of this.plan) this.codedBytes += block.data + block.parity;
+      this.needed = headerTones + Math.ceil(this.codedBytes * 8 / bits);
+    }
+    if (count < this.needed) return;
+
+    // Coded bytes, tone by tone. Each block is corrected on its own.
+    const coded = tonesToBytes(this.collected, headerTones, this.codedBytes, bits);
+    const message = [];
+    let at = 0;
+    for (const block of this.plan) {
+      const size = block.data + block.parity;
+      const fixed = rsDecodeBlock(coded.slice(at, at + size), block.parity);
+      if (fixed === null) {
+        this.dropFrame('crc');
+        return;
+      }
+      for (const byte of fixed) message.push(byte);
+      at += size;
+    }
+    if (message.length !== this.textLength + 4 || message[0] * 256 + message[1] !== this.textLength) {
+      this.dropFrame('bad');
+      return;
     }
 
-    // Length + text + checksum bytes, packed as one run of bits.
-    const totalBytes = 2 + this.textLength + 2;
-    const needed = Math.ceil(totalBytes * 8 / bits);
-    if (count < needed) return;
-
-    const all = tonesToBytes(this.collected, 0, totalBytes, bits);
-    const body = all.slice(0, 2 + this.textLength);
-    const sentCrc = all[all.length - 2] * 256 + all[all.length - 1];
+    // Final check: the CRC covers the length and the text bytes.
+    const body = message.slice(0, 2 + this.textLength);
+    const sentCrc = message[message.length - 2] * 256 + message[message.length - 1];
     if (sentCrc !== crc16(body)) {
       this.dropFrame('crc');
       return;
@@ -1000,8 +1189,8 @@ const Sound = (function () {
 /* ===== Page part: buttons, speaker, microphone, history ===== */
 (function () {
   const MAX_CHARS = Sound.MAX_CHARS;
-  const MAX_LOUDNESS = 0.6;      // the peak level of every note, kept below full scale
-  const BURST_FADE_MS = 100;     // the gain fades to zero over the 100 ms tail
+  const MAX_LOUDNESS = 0.9;      // the peak level of every note, kept below full scale
+  const STOP_FADE_MS = 30;       // quick smooth fade when Cancel stops a sound
   const TEST_TONE_HZ = 18500;
   const HISTORY_KEY = 'silencioenviar.history.v1';
 
@@ -1032,6 +1221,7 @@ const Sound = (function () {
   const testMeter = $('testMeter');
   const testFill = $('testFill');
   const testStatus = $('testStatus');
+  const histCard = $('histCard');
   const histList = $('histList');
   const histEmpty = $('histEmpty');
   const histCount = $('histCount');
@@ -1092,9 +1282,10 @@ const Sound = (function () {
   }
 
   // Play a wave (made at ctx.sampleRate) through the default speaker.
-  // A gain node fades the burst in over 10 ms and out to zero over the 100 ms tail
-  // after the last tone. The fade finishes at the end of the wave; only then does
-  // the sound end, and only then does the source stop and both nodes close.
+  // Every fade is already in the wave data: each tone rises and falls on a cosine
+  // curve, the last tone ends on exact zero, and then 100 ms of zeros follow.
+  // The gain node stays flat at 1, so the audio hardware has no ramp to step through.
+  // When the buffer ends, the source stops and both nodes close.
   function playWave(wave, whenDone) {
     const ctx = getAudio();
     stopSound();
@@ -1103,14 +1294,7 @@ const Sound = (function () {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const gain = ctx.createGain();
-    const now = ctx.currentTime;
-    const seconds = wave.length / ctx.sampleRate;
-    const startFade = Math.min(0.01, seconds / 4);
-    const endFade = Math.min(BURST_FADE_MS / 1000, seconds / 4);
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(1, now + startFade);
-    gain.gain.setValueAtTime(1, now + seconds - endFade);
-    gain.gain.linearRampToValueAtTime(0, now + seconds);
+    gain.gain.value = 1;  // constant gain; the envelope lives in the wave
     source.connect(gain);
     gain.connect(ctx.destination);
     const sound = { source: source, gain: gain };
@@ -1124,6 +1308,29 @@ const Sound = (function () {
       if (whenDone) whenDone();
     };
     source.start();
+  }
+
+  // Stop a playing sound with a short fade to zero, so Cancel never cuts the wave
+  // at full level. The source stops only after the fade has ended.
+  function fadeStopSound() {
+    const sound = playing;
+    playing = null;
+    if (sound === null) return;
+    const ctx = getAudio();
+    const now = ctx.currentTime;
+    const end = now + STOP_FADE_MS / 1000;
+    sound.source.onended = function () {
+      try { sound.source.disconnect(); } catch (error) { /* already gone */ }
+      try { sound.gain.disconnect(); } catch (error) { /* already gone */ }
+    };
+    try {
+      sound.gain.gain.cancelScheduledValues(now);
+      sound.gain.gain.setValueAtTime(sound.gain.gain.value, now);
+      sound.gain.gain.linearRampToValueAtTime(0, end);
+      sound.source.stop(end);
+    } catch (error) {
+      try { sound.source.onended = null; sound.source.stop(); } catch (stopError) { /* already stopped */ }
+    }
   }
 
   // ----- Microphone -----
@@ -1296,25 +1503,103 @@ const Sound = (function () {
     updateButtons();
   }
 
-  // Close a panel with a short fold. The hide happens after the animation ends.
+  // Same timing and easing for every height change: panels, history card, caught boxes.
+  const SLIDE_MS = 280;
+  const SLIDE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const REDUCE_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // Slide one element from its old height to its new height. The top edge stays
+  // put, so the content inside stays in line while the box changes height.
+  function glide(element, from) {
+    if (!element.animate || REDUCE_MOTION) return;
+    const to = element.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 0.5) return;
+    element.style.overflow = 'hidden';
+    const anim = element.animate(
+      [{ height: from + 'px' }, { height: to + 'px' }],
+      { duration: SLIDE_MS, easing: SLIDE_EASE }
+    );
+    element.slideAnim = anim;
+    anim.onfinish = function () {
+      if (element.slideAnim !== anim) return;
+      element.slideAnim = null;
+      element.style.overflow = '';
+      anim.cancel();
+    };
+  }
+
+  // Run a change that alters an element's content, and slide its height with it.
+  function changeWithGlide(element, change) {
+    const before = element.getBoundingClientRect().height;
+    change();
+    glide(element, before);
+  }
+
+  // The full look and the folded look of a panel. The folded look also closes
+  // the padding, the border and the flex gap below it, so nothing snaps at the end.
+  function panelLooks(panel) {
+    const style = window.getComputedStyle(panel);
+    const parent = panel.parentNode;
+    const gap = parent ? (parseFloat(window.getComputedStyle(parent).rowGap) || 0) : 0;
+    return {
+      open: {
+        height: style.height, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom,
+        borderTopWidth: style.borderTopWidth, borderBottomWidth: style.borderBottomWidth,
+        marginBottom: style.marginBottom, opacity: 1
+      },
+      shut: {
+        height: '0px', paddingTop: '0px', paddingBottom: '0px',
+        borderTopWidth: '0px', borderBottomWidth: '0px',
+        marginBottom: (-gap) + 'px', opacity: 0
+      }
+    };
+  }
+
+  // Close a panel: one smooth height change to zero, content stays lined up,
+  // then the panel is hidden. Taps are ignored while it folds.
   function foldPanel(panel) {
     const token = (panel.foldToken || 0) + 1;
     panel.foldToken = token;
-    panel.classList.remove('fold');
-    void panel.offsetWidth;  // small pause, so the fold starts from the top
-    panel.classList.add('fold');
-    setTimeout(function () {
-      if (panel.foldToken !== token) return;
+    if (panel.hidden) return;
+    if (panel.slideAnim) { panel.slideAnim.cancel(); panel.slideAnim = null; }
+    panel.style.overflow = '';
+    if (!panel.animate || REDUCE_MOTION) {
       panel.hidden = true;
-      panel.classList.remove('fold');
-    }, 240);
+      return;
+    }
+    const looks = panelLooks(panel);
+    panel.classList.add('folding');
+    panel.style.overflow = 'hidden';
+    const anim = panel.animate([looks.open, looks.shut], { duration: SLIDE_MS, easing: SLIDE_EASE });
+    panel.foldAnim = anim;
+    anim.onfinish = function () {
+      if (panel.foldToken !== token) return;
+      panel.foldAnim = null;
+      panel.hidden = true;
+      panel.classList.remove('folding');
+      panel.style.overflow = '';
+      anim.cancel();
+    };
   }
 
-  // Open a panel and cancel any fold that is still running on it.
+  // Open a panel: the same height change in reverse, with the same easing.
   function openPanel(panel) {
     panel.foldToken = (panel.foldToken || 0) + 1;
-    panel.classList.remove('fold');
+    if (panel.foldAnim) { panel.foldAnim.cancel(); panel.foldAnim = null; }
+    panel.classList.remove('folding');
+    panel.style.overflow = '';
     panel.hidden = false;
+    if (!panel.animate || REDUCE_MOTION) return;
+    const looks = panelLooks(panel);
+    panel.style.overflow = 'hidden';
+    const anim = panel.animate([looks.shut, looks.open], { duration: SLIDE_MS, easing: SLIDE_EASE });
+    panel.foldAnim = anim;
+    anim.onfinish = function () {
+      if (panel.foldAnim !== anim) return;
+      panel.foldAnim = null;
+      panel.style.overflow = '';
+      anim.cancel();
+    };
   }
 
   // Show one panel: 'send', 'listen', or null for the start hint.
@@ -1379,8 +1664,10 @@ const Sound = (function () {
   // A good note arrived from the sound code. The big view stays until the next
   // listen or the next note, and the note goes into Caught notes.
   function handleNote(text) {
-    hideFail();
-    showNote(text);
+    changeWithGlide(panelListen, function () {
+      hideFail();
+      showNote(text);
+    });
     addHistory(text);
     setStatus(listenStatus, 'Caught a note (' + speedName + ' speed). Still listening for more…', 'ok');
   }
@@ -1388,7 +1675,9 @@ const Sound = (function () {
   // The other speed's listener heard a whole note. Show the fail box, not the text.
   function handleForeign(otherName) {
     if (!listening) return;
-    showFail('The other device is sending at ' + otherName + ' speed. Both devices must use the same speed. Switch this one to ' + otherName + ' and tap try again.');
+    changeWithGlide(panelListen, function () {
+      showFail('The other device is sending at ' + otherName + ' speed. Both devices must use the same speed. Switch this one to ' + otherName + ' and tap try again.');
+    });
   }
 
   // A note started but did not pass the checksum, or got cut off.
@@ -1398,7 +1687,7 @@ const Sound = (function () {
     if (reason === 'crc' || reason === 'bad') {
       detail = 'The note was too noisy to read safely, so it was thrown away. Move the devices a little closer, check that both use the same speed, and try again.';
     }
-    showFail(detail);
+    changeWithGlide(panelListen, function () { showFail(detail); });
   }
 
   // ----- History: the last 20 notes, kept on this device -----
@@ -1486,10 +1775,12 @@ const Sound = (function () {
   }
 
   function addHistory(text) {
-    history.unshift({ text: text, t: Date.now() });
-    if (history.length > 20) history.length = 20;
-    saveHistory();
-    drawHistory();
+    changeWithGlide(histCard, function () {
+      history.unshift({ text: text, t: Date.now() });
+      if (history.length > 20) history.length = 20;
+      saveHistory();
+      drawHistory();
+    });
   }
 
   // Forget one item in the list and in local storage.
@@ -1505,8 +1796,10 @@ const Sound = (function () {
     if (clearing || row.classList.contains('hist-out')) return;
     row.classList.add('hist-out');
     setTimeout(function () {
-      if (row.parentNode) row.parentNode.removeChild(row);
-      forget(item);
+      changeWithGlide(histCard, function () {
+        if (row.parentNode) row.parentNode.removeChild(row);
+        forget(item);
+      });
     }, HIST_OUT_MS);
   }
 
@@ -1522,12 +1815,14 @@ const Sound = (function () {
       row.style.animationDelay = delay + 'ms';
       row.classList.add('hist-out');
       setTimeout(function () {
-        if (row.parentNode) row.parentNode.removeChild(row);
-        forget(items[index]);
-        if (history.length === 0) {
-          clearing = false;
-          updateHistHeader();
-        }
+        changeWithGlide(histCard, function () {
+          if (row.parentNode) row.parentNode.removeChild(row);
+          forget(items[index]);
+          if (history.length === 0) {
+            clearing = false;
+            updateHistHeader();
+          }
+        });
       }, HIST_OUT_MS + delay);
     });
   }
@@ -1573,7 +1868,7 @@ const Sound = (function () {
   function cancelSend() {
     if (!sending) return;
     sending = false;
-    stopSound();  // clears the "done" handler first, so it does not run twice
+    fadeStopSound();  // clears the "done" handler first, then fades out
     updateButtons();
     setStatus(sendStatus, '', '');
   }
@@ -1584,8 +1879,10 @@ const Sound = (function () {
     if (listening || openingMic || sending || testing) return;
     const soundMode = Sound.MODES[speedName];
     openingMic = true;
-    hideFail();
-    hideCaught();  // the old big note goes away when a new listen starts
+    changeWithGlide(panelListen, function () {
+      hideFail();
+      hideCaught();  // the old big note goes away when a new listen starts
+    });
     setStatus(listenStatus, '', '');
     updateButtons();
 
@@ -1629,7 +1926,7 @@ const Sound = (function () {
     spy = null;
     closeMic();
     listenMeter.classList.remove('active');
-    hideFail();
+    if (!failBox.hidden) changeWithGlide(panelListen, hideFail);
     setStatus(listenStatus, '', '');
     updateButtons();
   }
@@ -1714,6 +2011,8 @@ const Sound = (function () {
       } else {
         setStatus(testStatus, 'The mic did not hear the 18.5 kHz tone. This device cannot hear near-ultrasound well. Try the other device, or move the devices closer (10–20 cm).', 'error');
       }
+      // Let the tone and its 100 ms tail finish. The stop below must never cut it.
+      await wait(400);
     } catch (error) {
       if (!(error && error.micCode === 'cancelled')) setStatus(testStatus, explainMicError(error), 'error');
     } finally {
