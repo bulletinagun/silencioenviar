@@ -168,8 +168,35 @@ body::before {
   from { opacity: 0; transform: translateY(16px) scale(0.96); }
   to { opacity: 1; transform: none; }
 }
-/* A panel ignores taps while it folds away. */
-.panel.folding { pointer-events: none; }
+/* Folding wrappers hold the full content and run the height between zero and
+   full. The top edge stays put and the content clips from the bottom. A closed
+   wrapper is also one flex gap shorter, so nothing jumps at the end. */
+.fold, .grow, .hist-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              margin-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 280ms;
+}
+.fold > *, .grow > *, .hist-slot > * { min-height: 0; pointer-events: none; }
+.hist-slot > * { overflow: hidden; }
+/* Clip from the bottom only while the height runs, so shadows show at rest. */
+.fold.clipping > *, .grow.clipping > * { clip-path: inset(-100px -100px 0 -100px); }
+.fold { margin-bottom: -16px; } /* cancels one .app gap while closed */
+.fold.open, .grow.open, .hist-slot.open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              margin-bottom 280ms cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s;
+}
+.fold.open { margin-bottom: 0; }
+.fold.open > *, .grow.open > *, .hist-slot.open > * { pointer-events: auto; }
+.preload * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .fold, .grow, .hist-slot, .hist-item { transition: none; }
+}
 
 /* Round buttons with a springy press */
 .btn {
@@ -339,8 +366,9 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
 .hist-head h2 { margin: 0; font-family: var(--font-title); font-weight: 600; font-size: 1.14rem; }
 .hist-tools { display: flex; align-items: center; gap: 10px; }
 .hist-count { padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); color: var(--muted); font-family: var(--font-title); font-weight: 600; font-size: 0.86rem; text-align: center; white-space: nowrap; }
-.hist { display: flex; flex-direction: column; gap: 8px; max-height: 300px; margin: 0; padding: 0; overflow: auto; list-style: none; }
-.hist-item { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 18px; background: rgba(255, 255, 255, 0.05); animation: card-in 0.4s var(--bounce) both; }
+.hist { display: flex; flex-direction: column; max-height: 300px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.hist-item { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 6px 6px 6px 14px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 18px; background: rgba(255, 255, 255, 0.05); transition: opacity 280ms ease-in, transform 280ms ease-in; }
+.hist-slot:not(.open) .hist-item { opacity: 0; transform: translateY(26px); }
 .hist-time { flex: 0 0 auto; font-size: 0.78rem; color: var(--muted); }
 .hist-text { flex: 1 1 auto; min-width: 0; font-size: 0.98rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Small coral buttons for removing notes: quiet at rest, clear on hover or focus. */
@@ -352,12 +380,6 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
 .hist-remove:hover:not(:disabled), .hist-remove:focus-visible { opacity: 1; background: rgba(232, 146, 124, 0.14); }
 .hist-remove:active:not(:disabled) { transform: scale(0.9); }
 .hist-clear:focus-visible, .hist-remove:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
-/* A note on its way out: fade and slide down. */
-.hist-item.hist-out { pointer-events: none; animation: hist-out 0.28s ease-in both; }
-@keyframes hist-out {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(26px); }
-}
 .empty { margin: 4px 2px 0; font-size: 0.92rem; }
 .muted { color: var(--muted); }
 
@@ -396,7 +418,7 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
 }
 </style>
 </head>
-<body>
+<body class="preload">
 <div class="motifs" aria-hidden="true">
   <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="ring r4"></span>
 </div>
@@ -421,13 +443,19 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
     </button>
   </nav>
 
-  <section id="panelHint" class="card hint-card">
-    <div class="hint-rings" aria-hidden="true"><span></span><span></span><span></span></div>
-    <p><strong>Tap SEND</strong> to play a tiny note as quiet sound, or <strong>LISTEN</strong> to catch one.</p>
-    <p class="muted">Both devices stay offline. Only sound travels between them.</p>
-  </section>
+  <div id="panelHintWrap" class="fold open">
+    <div class="fold-clip">
+      <section id="panelHint" class="card hint-card">
+        <div class="hint-rings" aria-hidden="true"><span></span><span></span><span></span></div>
+        <p><strong>Tap SEND</strong> to play a tiny note as quiet sound, or <strong>LISTEN</strong> to catch one.</p>
+        <p class="muted">Both devices stay offline. Only sound travels between them.</p>
+      </section>
+    </div>
+  </div>
 
-  <section id="panelSend" class="card panel" hidden aria-labelledby="sendTitle">
+  <div id="panelSendWrap" class="fold">
+    <div class="fold-clip">
+  <section id="panelSend" class="card panel" aria-labelledby="sendTitle">
     <h2 id="sendTitle">Send a note</h2>
     <label class="muted" for="msg" style="display:block;font-size:.88rem;margin:0 0 6px">Message (up to 150 characters)</label>
     <textarea id="msg" maxlength="150" rows="3" placeholder="Type something short…" autocomplete="off" spellcheck="false"></textarea>
@@ -450,8 +478,12 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
     <p id="sendStatus" class="status" role="status" aria-live="polite"></p>
     <p class="tip">Hold the two devices 20–50 cm apart, speakers facing each other. Sound carries best when it is quiet and the phone is still.</p>
   </section>
+    </div>
+  </div>
 
-  <section id="panelListen" class="card panel" hidden aria-labelledby="listenTitle">
+  <div id="panelListenWrap" class="fold">
+    <div class="fold-clip">
+  <section id="panelListen" class="card panel" aria-labelledby="listenTitle">
     <h2 id="listenTitle">Listen for a note</h2>
     <div class="speed-row">
       <span class="speed-label" id="listenSpeedLabel">Speed</span>
@@ -467,17 +499,27 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
     </div>
     <div class="meter" id="listenMeter" aria-hidden="true"><div class="meter-fill" id="listenFill"></div></div>
     <p id="listenStatus" class="status" role="status" aria-live="polite"></p>
-    <div id="caught" class="caught" hidden>
-      <span class="caught-label">Caught a note</span>
-      <p id="caughtText" class="caught-text"></p>
+    <div id="caughtWrap" class="grow">
+      <div class="grow-clip">
+        <div id="caught" class="caught">
+          <span class="caught-label">Caught a note</span>
+          <p id="caughtText" class="caught-text"></p>
+        </div>
+      </div>
     </div>
-    <div id="failBox" class="fail-box" hidden>
-      <p class="fail-title">Didn't catch that, try again.</p>
-      <p id="failDetail" class="fail-detail"></p>
-      <button id="retryBtn" class="btn big coral" type="button">Try again</button>
+    <div id="failBoxWrap" class="grow">
+      <div class="grow-clip">
+        <div id="failBox" class="fail-box">
+          <p class="fail-title">Didn't catch that, try again.</p>
+          <p id="failDetail" class="fail-detail"></p>
+          <button id="retryBtn" class="btn big coral" type="button">Try again</button>
+        </div>
+      </div>
     </div>
     <p class="tip">Hold the other device 20–50 cm from this device's mic. The mic is on only while listening. Nothing is recorded.</p>
   </section>
+    </div>
+  </div>
 
   <section class="card test-card" aria-labelledby="testTitle">
     <div class="test-head">
@@ -500,7 +542,11 @@ body.is-sending #sendBtn:disabled { opacity: 0.5; transform: translateY(2px) sca
       </div>
     </div>
     <ul id="histList" class="hist"></ul>
-    <p id="histEmpty" class="muted empty">Nothing caught yet. Received notes show here, newest first. The last 20 stay on this device.</p>
+    <div id="histEmptyWrap" class="grow open">
+      <div class="grow-clip">
+        <p id="histEmpty" class="muted empty">Nothing caught yet. Received notes show here, newest first. The last 20 stay on this device.</p>
+      </div>
+    </div>
   </section>
 
   <footer class="muted" style="text-align:center;font-size:.82rem;padding:4px 0 6px">silencioenviar · a quiet party trick · works offline</footer>
@@ -569,11 +615,21 @@ const Sound = (function () {
   // 12 ms per look in safe mode, 4 ms per look in fast mode.
   const LOOKS_PER_TONE = 4;
 
-  // Every tone fades in and out over 3 ms, the last tone too, so each tone starts
-  // and ends on zero. Right after the last tone comes a 100 ms tail of silence.
-  // The receiver ignores the tail.
+  // Every tone fades in and out over 3 ms, so each tone starts and ends on zero.
+  // The whole note also fades in over 250 ms at the start and fades out over
+  // 250 ms at the end, both on a smoothstep curve. The note ends on zero.
+  // The receiver ignores the fade-out tail.
   const FADE_MS = 3;
+  const FADE_IN_MS = 250;
+  const FADE_OUT_MS = 250;
   const TAIL_MS = 100;
+
+  // Smooth S-curve from 0 to 1, used for the start and end fades of a note.
+  function smoothstep(x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    return x * x * (3 - 2 * x);
+  }
 
   const MAX_CHARS = 150;
   const MAX_BYTES = 600;  // 150 characters need at most 600 bytes in UTF-8
@@ -844,23 +900,28 @@ const Sound = (function () {
     const toneSamples = look * LOOKS_PER_TONE;
     const fadeSamples = Math.max(1, Math.round(sampleRate * FADE_MS / 1000));
     const gap = look * 8;  // a little silence before the first tone
-    // The tail is 100 ms of silence after the last tone. The wave already ends
-    // on zero there; the page's gain node fades to zero over the same tail.
-    const tailSamples = Math.max(1, Math.round(sampleRate * TAIL_MS / 1000));
+    const soundSamples = tones.length * toneSamples;
+    // The note fades in over the first 250 ms of the tones, and fades out over
+    // 250 ms after the last tone, on the same tone, down to exact zero.
+    const fadeInSamples = Math.min(Math.max(1, Math.round(sampleRate * FADE_IN_MS / 1000)), soundSamples);
+    const fadeOutSamples = Math.max(1, Math.round(sampleRate * FADE_OUT_MS / 1000));
 
-    const wave = new Float32Array(gap + tones.length * toneSamples + tailSamples);
+    const wave = new Float32Array(gap + soundSamples + fadeOutSamples);
     let phase = 0;
     let at = gap;
 
     for (let t = 0; t < tones.length; t++) {
       const tone = tones[t];
+      const last = t === tones.length - 1;
       const step = 2 * Math.PI * mode.tones[tone] / sampleRate;
       for (let i = 0; i < toneSamples; i++) {
         // Volume shape: rise over the first 3 ms, stay at 1, fall over the last 3 ms.
-        // Every tone uses this shape, so the last tone also ends on exact zero.
+        // The last tone skips the 3 ms fall because the 250 ms fade-out follows it.
         let volume = 1;
         if (i < fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * i / fadeSamples);
-        if (i >= toneSamples - fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * (toneSamples - 1 - i) / fadeSamples);
+        if (!last && i >= toneSamples - fadeSamples) volume = 0.5 - 0.5 * Math.cos(Math.PI * (toneSamples - 1 - i) / fadeSamples);
+        const pos = at - gap;
+        if (pos < fadeInSamples) volume *= smoothstep(pos / fadeInSamples);
         wave[at] = amp * volume * Math.sin(phase);
         at++;
         // Keep the wave moving from tone to tone, so the joins stay smooth.
@@ -868,7 +929,17 @@ const Sound = (function () {
         if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
       }
     }
-    // The rest of the wave is the tail: 100 ms of zeros.
+
+    // Fade-out: keep the last tone going while the volume falls to zero.
+    const lastStep = 2 * Math.PI * mode.tones[tones[tones.length - 1]] / sampleRate;
+    for (let i = 0; i < fadeOutSamples; i++) {
+      const x = i / (fadeOutSamples - 1);
+      const volume = smoothstep(1 - x);
+      wave[at] = amp * volume * Math.sin(phase);
+      at++;
+      phase += lastStep;
+      if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
+    }
     return wave;
   }
 
@@ -1198,9 +1269,9 @@ const Sound = (function () {
   function $(id) { return document.getElementById(id); }
   const modeSend = $('modeSend');
   const modeListen = $('modeListen');
-  const panelHint = $('panelHint');
-  const panelSend = $('panelSend');
-  const panelListen = $('panelListen');
+  const panelHintWrap = $('panelHintWrap');
+  const panelSendWrap = $('panelSendWrap');
+  const panelListenWrap = $('panelListenWrap');
   const msg = $('msg');
   const counter = $('counter');
   const sendHint = $('sendHint');
@@ -1212,8 +1283,10 @@ const Sound = (function () {
   const listenStatus = $('listenStatus');
   const listenMeter = $('listenMeter');
   const listenFill = $('listenFill');
+  const caughtWrap = $('caughtWrap');
   const caught = $('caught');
   const caughtText = $('caughtText');
+  const failBoxWrap = $('failBoxWrap');
   const failBox = $('failBox');
   const failDetail = $('failDetail');
   const retryBtn = $('retryBtn');
@@ -1221,9 +1294,8 @@ const Sound = (function () {
   const testMeter = $('testMeter');
   const testFill = $('testFill');
   const testStatus = $('testStatus');
-  const histCard = $('histCard');
   const histList = $('histList');
-  const histEmpty = $('histEmpty');
+  const histEmptyWrap = $('histEmptyWrap');
   const histCount = $('histCount');
   const histClear = $('histClear');
   const speedButtons = document.querySelectorAll('.speed-btn');
@@ -1282,9 +1354,10 @@ const Sound = (function () {
   }
 
   // Play a wave (made at ctx.sampleRate) through the default speaker.
-  // Every fade is already in the wave data: each tone rises and falls on a cosine
-  // curve, the last tone ends on exact zero, and then 100 ms of zeros follow.
-  // The gain node stays flat at 1, so the audio hardware has no ramp to step through.
+  // Every fade is already in the wave data: the note fades in over 250 ms with
+  // a smoothstep curve at the start and fades out over 250 ms at the end, down
+  // to exact zero. The gain node stays flat at 1, so the audio hardware has no
+  // ramp to step through.
   // When the buffer ends, the source stops and both nodes close.
   function playWave(wave, whenDone) {
     const ctx = getAudio();
@@ -1503,104 +1576,49 @@ const Sound = (function () {
     updateButtons();
   }
 
-  // Same timing and easing for every height change: panels, history card, caught boxes.
+  // Every fold and grow uses one CSS transition time and easing (kept in step
+  // with the stylesheet). The browser runs the height change, so a tap in the
+  // middle of a motion turns it around from the height of that moment.
   const SLIDE_MS = 280;
-  const SLIDE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-  const REDUCE_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  // Slide one element from its old height to its new height. The top edge stays
-  // put, so the content inside stays in line while the box changes height.
-  function glide(element, from) {
-    if (!element.animate || REDUCE_MOTION) return;
-    const to = element.getBoundingClientRect().height;
-    if (Math.abs(to - from) < 0.5) return;
-    element.style.overflow = 'hidden';
-    const anim = element.animate(
-      [{ height: from + 'px' }, { height: to + 'px' }],
-      { duration: SLIDE_MS, easing: SLIDE_EASE }
-    );
-    element.slideAnim = anim;
-    anim.onfinish = function () {
-      if (element.slideAnim !== anim) return;
-      element.slideAnim = null;
-      element.style.overflow = '';
-      anim.cancel();
-    };
+  // Clip from the bottom only while a wrapper moves, so the card shadow and
+  // the glow show in full once it rests open.
+  function updateClip(wrap) {
+    const moving = wrap.getAnimations().some(function (anim) {
+      return anim.effect && anim.effect.target === wrap &&
+        anim.constructor.name === 'CSSTransition' &&
+        anim.transitionProperty === 'grid-template-rows' &&
+        anim.playState !== 'finished' && anim.playState !== 'idle';
+    });
+    wrap.classList.toggle('clipping', moving);
   }
 
-  // Run a change that alters an element's content, and slide its height with it.
-  function changeWithGlide(element, change) {
-    const before = element.getBoundingClientRect().height;
-    change();
-    glide(element, before);
+  // Open or close a wrapper. The clip starts in the same beat as the height,
+  // so the content can never spill out during a turn-around.
+  function setWrap(wrap, open) {
+    wrap.classList.toggle('open', open);
+    wrap.classList.add('clipping');
+    void wrap.offsetHeight;
+    updateClip(wrap);
   }
 
-  // The full look and the folded look of a panel. The folded look also closes
-  // the padding, the border and the flex gap below it, so nothing snaps at the end.
-  function panelLooks(panel) {
-    const style = window.getComputedStyle(panel);
-    const parent = panel.parentNode;
-    const gap = parent ? (parseFloat(window.getComputedStyle(parent).rowGap) || 0) : 0;
-    return {
-      open: {
-        height: style.height, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom,
-        borderTopWidth: style.borderTopWidth, borderBottomWidth: style.borderBottomWidth,
-        marginBottom: style.marginBottom, opacity: 1
-      },
-      shut: {
-        height: '0px', paddingTop: '0px', paddingBottom: '0px',
-        borderTopWidth: '0px', borderBottomWidth: '0px',
-        marginBottom: (-gap) + 'px', opacity: 0
-      }
-    };
+  function clipWhileMoving(wrap) {
+    wrap.addEventListener('transitionrun', function (event) {
+      if (event.target === wrap) updateClip(wrap);
+    });
+    wrap.addEventListener('transitionend', function (event) {
+      if (event.target === wrap) updateClip(wrap);
+    });
+    wrap.addEventListener('transitioncancel', function (event) {
+      if (event.target === wrap) updateClip(wrap);
+    });
   }
-
-  // Close a panel: one smooth height change to zero, content stays lined up,
-  // then the panel is hidden. Taps are ignored while it folds.
-  function foldPanel(panel) {
-    const token = (panel.foldToken || 0) + 1;
-    panel.foldToken = token;
-    if (panel.hidden) return;
-    if (panel.slideAnim) { panel.slideAnim.cancel(); panel.slideAnim = null; }
-    panel.style.overflow = '';
-    if (!panel.animate || REDUCE_MOTION) {
-      panel.hidden = true;
-      return;
-    }
-    const looks = panelLooks(panel);
-    panel.classList.add('folding');
-    panel.style.overflow = 'hidden';
-    const anim = panel.animate([looks.open, looks.shut], { duration: SLIDE_MS, easing: SLIDE_EASE });
-    panel.foldAnim = anim;
-    anim.onfinish = function () {
-      if (panel.foldToken !== token) return;
-      panel.foldAnim = null;
-      panel.hidden = true;
-      panel.classList.remove('folding');
-      panel.style.overflow = '';
-      anim.cancel();
-    };
-  }
-
-  // Open a panel: the same height change in reverse, with the same easing.
-  function openPanel(panel) {
-    panel.foldToken = (panel.foldToken || 0) + 1;
-    if (panel.foldAnim) { panel.foldAnim.cancel(); panel.foldAnim = null; }
-    panel.classList.remove('folding');
-    panel.style.overflow = '';
-    panel.hidden = false;
-    if (!panel.animate || REDUCE_MOTION) return;
-    const looks = panelLooks(panel);
-    panel.style.overflow = 'hidden';
-    const anim = panel.animate([looks.shut, looks.open], { duration: SLIDE_MS, easing: SLIDE_EASE });
-    panel.foldAnim = anim;
-    anim.onfinish = function () {
-      if (panel.foldAnim !== anim) return;
-      panel.foldAnim = null;
-      panel.style.overflow = '';
-      anim.cancel();
-    };
-  }
+  clipWhileMoving(panelHintWrap);
+  clipWhileMoving(panelSendWrap);
+  clipWhileMoving(panelListenWrap);
+  clipWhileMoving(caughtWrap);
+  clipWhileMoving(failBoxWrap);
+  clipWhileMoving(histEmptyWrap);
 
   // Show one panel: 'send', 'listen', or null for the start hint.
   // Tapping the open mode again calls this with null, which folds it shut.
@@ -1611,23 +1629,24 @@ const Sound = (function () {
       stopListening();
       hideCaught();  // closing the panel hides the big view; the note stays in history
     }
-    if (mode === 'send') foldPanel(panelSend);
-    if (mode === 'listen') foldPanel(panelListen);
     mode = next;
+    setWrap(panelHintWrap, next === null);
+    setWrap(panelSendWrap, next === 'send');
+    setWrap(panelListenWrap, next === 'listen');
     modeSend.setAttribute('aria-pressed', next === 'send' ? 'true' : 'false');
     modeListen.setAttribute('aria-pressed', next === 'listen' ? 'true' : 'false');
-    if (next === 'send') openPanel(panelSend);
-    if (next === 'listen') openPanel(panelListen);
-    panelHint.hidden = next !== null;
     if (next === 'send') updateCounter();
     updateButtons();
   }
 
   // ----- Showing a note -----
 
+  let caughtTimer = 0;
+
   // Each letter gets its own span, so the letters can pop in one by one.
   // textContent only: text from the air is never read as HTML.
   function showNote(text) {
+    clearTimeout(caughtTimer);
     caughtText.textContent = '';
     Array.from(text).forEach(function (letter, index) {
       const span = document.createElement('span');
@@ -1636,38 +1655,41 @@ const Sound = (function () {
       span.style.animationDelay = (index * 38) + 'ms';
       caughtText.appendChild(span);
     });
-    caught.hidden = false;
+    setWrap(caughtWrap, true);
     caught.classList.remove('burst');
     void caught.offsetWidth;  // small pause, so the glow animation starts again
     caught.classList.add('burst');
   }
 
   // Hide the big pop-in. The note itself stays in Caught notes below.
+  // The text waits for the fold to end, so the box keeps its size while it closes.
   function hideCaught() {
-    caught.hidden = true;
-    caughtText.textContent = '';
-    caught.classList.remove('burst');
+    setWrap(caughtWrap, false);
+    clearTimeout(caughtTimer);
+    caughtTimer = setTimeout(function () {
+      if (caughtWrap.classList.contains('open')) return;
+      caughtText.textContent = '';
+      caught.classList.remove('burst');
+    }, SLIDE_MS);
   }
 
   function showFail(detail) {
     failDetail.textContent = detail;
-    failBox.hidden = false;
+    setWrap(failBoxWrap, true);
     failBox.classList.remove('shake');
     void failBox.offsetWidth;
     failBox.classList.add('shake');
   }
 
   function hideFail() {
-    failBox.hidden = true;
+    setWrap(failBoxWrap, false);
   }
 
   // A good note arrived from the sound code. The big view stays until the next
   // listen or the next note, and the note goes into Caught notes.
   function handleNote(text) {
-    changeWithGlide(panelListen, function () {
-      hideFail();
-      showNote(text);
-    });
+    hideFail();
+    showNote(text);
     addHistory(text);
     setStatus(listenStatus, 'Caught a note (' + speedName + ' speed). Still listening for more…', 'ok');
   }
@@ -1675,9 +1697,7 @@ const Sound = (function () {
   // The other speed's listener heard a whole note. Show the fail box, not the text.
   function handleForeign(otherName) {
     if (!listening) return;
-    changeWithGlide(panelListen, function () {
-      showFail('The other device is sending at ' + otherName + ' speed. Both devices must use the same speed. Switch this one to ' + otherName + ' and tap try again.');
-    });
+    showFail('The other device is sending at ' + otherName + ' speed. Both devices must use the same speed. Switch this one to ' + otherName + ' and tap try again.');
   }
 
   // A note started but did not pass the checksum, or got cut off.
@@ -1687,7 +1707,7 @@ const Sound = (function () {
     if (reason === 'crc' || reason === 'bad') {
       detail = 'The note was too noisy to read safely, so it was thrown away. Move the devices a little closer, check that both use the same speed, and try again.';
     }
-    changeWithGlide(panelListen, function () { showFail(detail); });
+    showFail(detail);
   }
 
   // ----- History: the last 20 notes, kept on this device -----
@@ -1719,7 +1739,6 @@ const Sound = (function () {
     return (hours < 10 ? '0' : '') + hours + ':' + (minutes < 10 ? '0' : '') + minutes;
   }
 
-  const HIST_OUT_MS = 280;   // must match the hist-out animation in the CSS
   const HIST_STAGGER_MS = 45; // gap between rows when Clear all runs
   let clearing = false;
 
@@ -1727,7 +1746,7 @@ const Sound = (function () {
   function updateHistHeader() {
     histCount.textContent = history.length + ' of 20';
     histClear.hidden = history.length === 0;
-    histEmpty.hidden = history.length > 0;
+    setWrap(histEmptyWrap, history.length === 0);
     histClear.disabled = clearing;
   }
 
@@ -1746,8 +1765,15 @@ const Sound = (function () {
     return svg;
   }
 
+  // One note row. The outer slot runs the height; the inner box fades and
+  // slides as the slot closes. textContent only, never innerHTML.
   function makeHistRow(item) {
-    const row = document.createElement('li');
+    const slot = document.createElement('li');
+    slot.className = 'hist-slot';
+    slot.item = item;
+    const clip = document.createElement('div');
+    clip.className = 'hist-clip';
+    const row = document.createElement('div');
     row.className = 'hist-item';
     const time = document.createElement('span');
     time.className = 'hist-time';
@@ -1760,27 +1786,58 @@ const Sound = (function () {
     remove.className = 'hist-remove';
     remove.setAttribute('aria-label', 'Remove this note');
     remove.appendChild(makeCrossIcon());
-    remove.addEventListener('click', function () { removeNote(row, item); });
+    remove.addEventListener('click', function () { removeNote(slot, item); });
     row.appendChild(time);
     row.appendChild(body);
     row.appendChild(remove);
-    return row;
+    clip.appendChild(row);
+    slot.appendChild(clip);
+    return slot;
   }
 
-  // Rebuild the list from the history array. textContent only, never innerHTML.
+  // Rebuild the list from the history array. The first paint has no animation.
   function drawHistory() {
     histList.textContent = '';
-    for (const item of history) histList.appendChild(makeHistRow(item));
+    for (const item of history) {
+      const slot = makeHistRow(item);
+      slot.classList.add('open');
+      histList.appendChild(slot);
+    }
     updateHistHeader();
   }
 
+  // Close one row to zero height, then take it out of the page.
+  function foldRow(slot, delay, done) {
+    if (slot.classList.contains('closed')) return;
+    if (delay) slot.style.transitionDelay = delay + 'ms';
+    slot.classList.remove('open');
+    slot.classList.add('closed');
+    setTimeout(function () {
+      if (slot.parentNode) slot.parentNode.removeChild(slot);
+      if (done) done();
+    }, SLIDE_MS + (delay || 0));
+  }
+
+  function findRow(item) {
+    for (const slot of histList.children) {
+      if (slot.item === item) return slot;
+    }
+    return null;
+  }
+
   function addHistory(text) {
-    changeWithGlide(histCard, function () {
-      history.unshift({ text: text, t: Date.now() });
-      if (history.length > 20) history.length = 20;
-      saveHistory();
-      drawHistory();
-    });
+    history.unshift({ text: text, t: Date.now() });
+    if (history.length > 20) {
+      const old = history.pop();
+      const oldSlot = findRow(old);
+      if (oldSlot) foldRow(oldSlot, 0);
+    }
+    saveHistory();
+    const slot = makeHistRow(history[0]);
+    histList.insertBefore(slot, histList.firstChild);
+    void slot.offsetHeight;  // settle at zero height first, then open
+    slot.classList.add('open');
+    updateHistHeader();
   }
 
   // Forget one item in the list and in local storage.
@@ -1791,39 +1848,32 @@ const Sound = (function () {
     updateHistHeader();
   }
 
-  // Remove one note: fade and slide it down first, then forget it.
-  function removeNote(row, item) {
-    if (clearing || row.classList.contains('hist-out')) return;
-    row.classList.add('hist-out');
-    setTimeout(function () {
-      changeWithGlide(histCard, function () {
-        if (row.parentNode) row.parentNode.removeChild(row);
-        forget(item);
-      });
-    }, HIST_OUT_MS);
+  // Remove one note: the row folds shut first, then the note is forgotten.
+  function removeNote(slot, item) {
+    if (clearing || slot.classList.contains('closed')) return;
+    foldRow(slot, 0, function () { forget(item); });
   }
 
-  // Remove every note. Rows fade out one after another, top to bottom.
+  // Remove every note. Rows fold out one after another, top to bottom.
   function clearNotes() {
     if (clearing || history.length === 0) return;
+    const rows = Array.prototype.slice.call(histList.children).filter(function (slot) {
+      return !slot.classList.contains('closed');
+    });
+    if (rows.length === 0) return;
     clearing = true;
     updateHistHeader();
-    const rows = Array.prototype.slice.call(histList.children);
-    const items = history.slice();
-    rows.forEach(function (row, index) {
+    let left = rows.length;
+    rows.forEach(function (slot, index) {
       const delay = index * HIST_STAGGER_MS;
-      row.style.animationDelay = delay + 'ms';
-      row.classList.add('hist-out');
-      setTimeout(function () {
-        changeWithGlide(histCard, function () {
-          if (row.parentNode) row.parentNode.removeChild(row);
-          forget(items[index]);
-          if (history.length === 0) {
-            clearing = false;
-            updateHistHeader();
-          }
-        });
-      }, HIST_OUT_MS + delay);
+      foldRow(slot, delay, function () {
+        forget(slot.item);
+        left--;
+        if (left === 0) {
+          clearing = false;
+          updateHistHeader();
+        }
+      });
     });
   }
 
@@ -1879,10 +1929,8 @@ const Sound = (function () {
     if (listening || openingMic || sending || testing) return;
     const soundMode = Sound.MODES[speedName];
     openingMic = true;
-    changeWithGlide(panelListen, function () {
-      hideFail();
-      hideCaught();  // the old big note goes away when a new listen starts
-    });
+    hideFail();
+    hideCaught();  // the old big note goes away when a new listen starts
     setStatus(listenStatus, '', '');
     updateButtons();
 
@@ -1926,7 +1974,7 @@ const Sound = (function () {
     spy = null;
     closeMic();
     listenMeter.classList.remove('active');
-    if (!failBox.hidden) changeWithGlide(panelListen, hideFail);
+    hideFail();
     setStatus(listenStatus, '', '');
     updateButtons();
   }
@@ -2064,7 +2112,10 @@ const Sound = (function () {
   chooseSpeed(speedName);
   drawHistory();
   updateCounter();
-  requestAnimationFrame(drawMeters);
+  requestAnimationFrame(function () {
+    document.body.classList.remove('preload');
+    drawMeters();
+  });
 
   // The service worker makes the app work offline. It needs http or https, so it is
   // skipped when the file is opened straight from disk.
